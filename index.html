@@ -151,20 +151,20 @@
       <!-- Step A: Paste Box -->
       <div class="bg-sky-50/80 rounded-2xl p-4 border-2 border-sky-200 mb-5">
         <label for="spreadsheet-paste-area" class="block text-sm font-black text-sky-900 mb-1">
-          📋 スプレッドシートの回答行（6人分）をコピーしてここに貼り付け
+          📋 スプレッドシートの回答行（A〜F班の6人分）をコピーしてここに貼り付け
         </label>
         <p class="text-xs text-slate-600 mb-2 leading-relaxed">
-          Googleフォームの回答シートで、6人分の<strong>「班・名前・回答」</strong>のセルをドラッグ選択してコピー（Ctrl+C）し、下の枠に貼り付け（Ctrl+V）てください（※タイムスタンプ列が含まれていても自動で読み飛ばします）。
+          Googleフォームの回答シートで、6人分の<strong>「班（A〜F）・名前・回答」</strong>のセルをドラッグ選択してコピー（Ctrl+C）し、下の枠に貼り付け（Ctrl+V）てください（※タイムスタンプ列が含まれていても自動で読み飛ばします）。
         </p>
         <textarea
           id="spreadsheet-paste-area"
           rows="4"
-          placeholder="例（スプレッドシートからそのまま貼り付け）：&#10;1班	佐藤 健太	お母さんが作るチーズ入りハンバーグ！&#10;2班	鈴木 美咲	ラーメン（特に濃厚な豚骨醤油）"
+          placeholder="例（スプレッドシートからそのまま貼り付け）：&#10;A班	佐藤 健太	お母さんが作るチーズ入りハンバーグ！&#10;B班	鈴木 美咲	ラーメン（特に濃厚な豚骨醤油）"
           class="w-full p-3 rounded-xl border-2 border-sky-300 focus:border-sky-500 focus:outline-none text-sm font-medium bg-white"
         ></textarea>
         <div class="mt-2 flex justify-end">
           <button id="parse-paste-btn" type="button" class="px-4 py-2 rounded-xl font-black text-xs text-white bg-sky-500 hover:bg-sky-600 shadow transition">
-            ⬇️ 下の6班フォームに反映する
+            ⬇️ 下のA〜F班フォームに反映する
           </button>
         </div>
       </div>
@@ -172,7 +172,7 @@
       <!-- Step B: Individual 6-Team Confirmation / Manual Edit -->
       <div class="mb-5">
         <div class="flex items-center justify-between mb-2">
-          <span class="text-xs font-black text-slate-500">各班の登録内容（直接入力・修正もできます）</span>
+          <span class="text-xs font-black text-slate-500">各班（A〜F班）の登録内容（直接入力・修正もできます）</span>
           <button id="clear-round-modal-inputs-btn" type="button" class="text-xs font-bold text-rose-500 hover:underline">
             この問題の入力欄を空にする
           </button>
@@ -207,7 +207,7 @@
             </span>
           </div>
           <span class="hidden md:inline-block bg-amber-100 text-amber-800 text-xs font-black px-3 py-1 rounded-full border border-amber-300">
-            6チーム対抗・投影＆進行システム
+            A〜F班 6チーム対抗・投影＆進行システム
           </span>
         </div>
 
@@ -258,7 +258,7 @@
               <ol class="space-y-3 text-sm text-slate-600 font-bold">
                 <li class="flex items-start gap-2.5">
                   <span class="w-6 h-6 rounded-full bg-sky-500 text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">1</span>
-                  <span>生徒はiPadから各担当のGoogleフォームに回答を送信します。</span>
+                  <span>生徒はiPadから各担当（A〜F班）のGoogleフォームに回答を送信します。</span>
                 </li>
                 <li class="flex items-start gap-2.5">
                   <span class="w-6 h-6 rounded-full bg-sky-500 text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">2</span>
@@ -281,7 +281,7 @@
             <div>
               <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <div>
-                  <h2 class="text-2xl font-black text-slate-800">📡 回答の登録状況（6班 × 5問）</h2>
+                  <h2 class="text-2xl font-black text-slate-800">📡 回答の登録状況（A〜F班 × 5問）</h2>
                   <p class="text-xs text-slate-500 font-bold">各列の「📋 貼り付け」からスプレッドシートの回答を一括取り込みできます</p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -460,7 +460,7 @@
       <section class="bg-white/95 backdrop-blur rounded-3xl p-4 sm:p-5 shadow-lg border-4 border-indigo-300 mt-auto">
         <div class="flex items-center justify-between mb-3">
           <h3 class="text-sm sm:text-base font-black text-slate-800 flex items-center gap-2">
-            <span>🏆 チーム対抗スコアボード</span>
+            <span>🏆 チーム対抗スコアボード（A〜F班）</span>
             <span class="text-xs font-bold text-slate-400 hidden sm:inline">（当たった人数分 ＋1 してください）</span>
           </h3>
           <button id="reset-scores-btn" class="text-xs font-bold text-slate-400 hover:text-rose-500 transition">
@@ -472,12 +472,12 @@
     </main>
   </div>
 
-  <!-- Application Logic (100% Standalone PC Presenter + Spreadsheet Importer) -->
+  <!-- Application Logic (100% Standalone PC Presenter + Spreadsheet Importer for Teams A-F) -->
   <script>
     // =========================================================================
     // 1. DEFAULT QUESTIONS & CONSTANTS
     // =========================================================================
-    const STORAGE_KEY = "guess_who_projector_app_v1";
+    const STORAGE_KEY = "guess_who_projector_app_af_v1";
 
     const DEFAULT_QUESTIONS = [
       "好きな食べ物は？",
@@ -486,6 +486,8 @@
       "私はこんな性格です",
       "私、実は……"
     ];
+
+    const TEAM_NAMES = ["A班", "B班", "C班", "D班", "E班", "F班"];
 
     const TEAM_COLORS = [
       { bg: "bg-rose-100", text: "text-rose-700", border: "border-rose-400", badge: "bg-rose-500" },
@@ -496,7 +498,8 @@
       { bg: "bg-purple-100", text: "text-purple-700", border: "border-purple-400", badge: "bg-purple-500" }
     ];
 
-    const CARD_LETTERS = ["A", "B", "C", "D", "E", "F"];
+    // Card front labels use numbers 1-6 so they don't confuse with Team A-F
+    const CARD_BADGE_LABELS = ["1", "2", "3", "4", "5", "6"];
 
     // =========================================================================
     // 2. APPLICATION STATE
@@ -504,7 +507,7 @@
     const state = {
       questions: [...DEFAULT_QUESTIONS],
       scores: [0, 0, 0, 0, 0, 0],
-      submissions: {}, // key: `${team}_${qNum}` -> { team, qNum, name, answer }
+      submissions: {}, // key: `${team}_${qNum}` (team: 1..6 corresponding to A..F)
       shuffleSeeds: { 1: 101, 2: 202, 3: 303, 4: 404, 5: 505 },
       revealedCards: {}, // key: `${qNum}_${team}` -> boolean
 
@@ -517,6 +520,10 @@
       timerRunning: false,
       timerInterval: null
     };
+
+    function getTeamLabel(teamIndex1Based) {
+      return TEAM_NAMES[teamIndex1Based - 1] || `${teamIndex1Based}班`;
+    }
 
     function saveStateToStorage() {
       try {
@@ -721,10 +728,9 @@
     }
 
     // =========================================================================
-    // 7. SPREADSHEET TSV/CSV PARSER & IMPORT MODAL
+    // 7. SPREADSHEET TSV/CSV PARSER (SUPPORTS A-F / A班-F班) & IMPORT MODAL
     // =========================================================================
     function parseSpreadsheetRows(rawText) {
-      // Split TSV rows while respecting quoted multiline cells from Google Sheets
       const rows = [];
       let currentRow = [];
       let currentCell = "";
@@ -773,7 +779,7 @@
 
         // Skip header row if detected
         if (
-          filtered.some((c) => c === "タイムスタンプ" || c === "回答" || c === "名前" || c === "班") &&
+          filtered.some((c) => c === "タイムスタンプ" || c === "回答" || c === "名前" || c === "班" || c === "グループ") &&
           parsedEntries.length === 0
         ) {
           return;
@@ -783,17 +789,31 @@
         let name = "";
         let answer = "";
 
-        // Look for team number (1〜6 or 1班〜6班 or ①〜⑥)
-        const teamIdx = filtered.findIndex((c) => /^[1-6１-６]班?$/.test(c) || /^[①②③④⑤⑥]$/.test(c));
+        // Detect team A-F / A班-F班 / Ａ-Ｆ / 1-6
+        const teamIdx = filtered.findIndex((c) =>
+          /^[A-Fa-fＡ-Ｆａ-ｆ]班?$/.test(c) ||
+          /^[1-6１-６]班?$/.test(c) ||
+          /^[①②③④⑤⑥]$/.test(c)
+        );
+
         if (teamIdx !== -1) {
           const tStr = filtered[teamIdx];
           const circleMap = { "①": 1, "②": 2, "③": 3, "④": 4, "⑤": 5, "⑥": 6 };
           if (circleMap[tStr]) {
             detectedTeam = circleMap[tStr];
           } else {
-            const normalized = tStr.replace(/[１-６]/g, (s) => String.fromCharCode(s.charCodeAt(0) - 0xfee0));
-            detectedTeam = parseInt(normalized, 10);
+            // Normalize full-width letters/numbers to half-width uppercase
+            const normalized = tStr
+              .replace(/[Ａ-Ｆａ-ｆ１-６]/g, (s) => String.fromCharCode(s.charCodeAt(0) - 0xfee0))
+              .toUpperCase()
+              .replace("班", "");
+            if (/^[A-F]$/.test(normalized)) {
+              detectedTeam = normalized.charCodeAt(0) - 64; // A=1, B=2, ..., F=6
+            } else if (/^[1-6]$/.test(normalized)) {
+              detectedTeam = parseInt(normalized, 10);
+            }
           }
+
           const rest = filtered.filter((_, idx) => idx !== teamIdx);
           if (rest.length >= 2) {
             name = rest[0];
@@ -802,7 +822,7 @@
             answer = rest[0];
           }
         } else {
-          // No explicit team column: assign sequentially 1..6
+          // No explicit team column: assign sequentially A..F (1..6)
           detectedTeam = fallbackTeamCounter <= 6 ? fallbackTeamCounter : null;
           if (filtered.length >= 2) {
             name = filtered[0];
@@ -815,7 +835,7 @@
         if (detectedTeam && detectedTeam >= 1 && detectedTeam <= 6 && (name || answer)) {
           parsedEntries.push({
             team: detectedTeam,
-            name: name || `${detectedTeam}班の代表`,
+            name: name || `${getTeamLabel(detectedTeam)}の代表`,
             answer
           });
           fallbackTeamCounter++;
@@ -837,11 +857,12 @@
       for (let team = 1; team <= 6; team++) {
         const existing = state.submissions[`${team}_${qNum}`] || { name: "", answer: "" };
         const c = TEAM_COLORS[team - 1];
+        const tLabel = getTeamLabel(team);
 
         const rowDiv = document.createElement("div");
         rowDiv.className = `flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 rounded-2xl border-2 ${c.border} ${c.bg}`;
         rowDiv.innerHTML = `
-          <span class="font-black text-xs ${c.text} w-12 shrink-0 text-center">${team}班</span>
+          <span class="font-black text-xs ${c.text} w-12 shrink-0 text-center">${tLabel}</span>
           <input
             type="text"
             data-import-name="${team}"
@@ -912,10 +933,11 @@
       for (let team = 1; team <= 6; team++) {
         const tr = document.createElement("tr");
         const color = TEAM_COLORS[team - 1];
+        const tLabel = getTeamLabel(team);
 
         const tdTeam = document.createElement("td");
         tdTeam.className = "p-2.5";
-        tdTeam.innerHTML = `<span class="inline-block px-3 py-1 rounded-xl font-black text-xs ${color.bg} ${color.text}">${team}班</span>`;
+        tdTeam.innerHTML = `<span class="inline-block px-3 py-1 rounded-xl font-black text-xs ${color.bg} ${color.text}">${tLabel}</span>`;
         tr.appendChild(tdTeam);
 
         for (let q = 1; q <= 5; q++) {
@@ -955,7 +977,7 @@
       document.getElementById("round-count-badge").textContent = `${shuffled.length}人の回答`;
       document.getElementById("round-q-title").textContent = state.questions[qNum - 1] || "";
 
-      // Responder Name Pool
+      // Responder Name Pool (Ordered A班 -> F班)
       const poolEl = document.getElementById("round-responder-pool");
       poolEl.innerHTML = "";
       const byTeam = [...shuffled].sort((a, b) => a.team - b.team);
@@ -964,9 +986,10 @@
       } else {
         byTeam.forEach((sub) => {
           const c = TEAM_COLORS[sub.team - 1];
+          const tLabel = getTeamLabel(sub.team);
           const chip = document.createElement("span");
           chip.className = `inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-black border ${c.bg} ${c.text} ${c.border}`;
-          chip.textContent = `${sub.team}班: ${sub.name}`;
+          chip.textContent = `${tLabel}: ${sub.name}`;
           poolEl.appendChild(chip);
         });
       }
@@ -990,10 +1013,11 @@
       }
 
       shuffled.forEach((sub, idx) => {
-        const letter = CARD_LETTERS[idx] || String(idx + 1);
+        const cardNumLabel = CARD_BADGE_LABELS[idx] || String(idx + 1);
         const revealKey = `${qNum}_${sub.team}`;
         const isRevealed = !!state.revealedCards[revealKey];
         const color = TEAM_COLORS[sub.team - 1];
+        const tLabel = getTeamLabel(sub.team);
 
         const cardWrap = document.createElement("div");
         cardWrap.className = `flip-card cursor-pointer select-none ${isRevealed ? "flipped" : ""}`;
@@ -1010,7 +1034,7 @@
             <div class="flip-card-front bg-white p-6 shadow-lg border-4 border-amber-300 hover:border-pink-400 transition flex flex-col justify-between">
               <div class="flex items-center justify-between mb-3">
                 <span class="font-pop font-black text-2xl w-10 h-10 rounded-2xl bg-gradient-to-br from-pink-500 to-amber-500 text-white flex items-center justify-center shadow">
-                  ${letter}
+                  ${cardNumLabel}
                 </span>
                 <span class="text-xs font-bold text-slate-400 bg-slate-100 px-2.5 py-1 rounded-full">
                   クリックで正解オープン 👆
@@ -1028,10 +1052,10 @@
             <div class="flip-card-back bg-gradient-to-br from-white to-amber-50 p-6 shadow-xl border-4 ${color.border} flex flex-col justify-between">
               <div class="flex items-center justify-between">
                 <span class="font-pop font-black text-xl w-9 h-9 rounded-xl ${color.badge} text-white flex items-center justify-center">
-                  ${letter}
+                  ${cardNumLabel}
                 </span>
                 <span class="px-3 py-1 rounded-full text-sm font-black ${color.bg} ${color.text}">
-                  ${sub.team}班の代表！
+                  ${tLabel}の代表！
                 </span>
               </div>
               <div class="text-center my-2">
@@ -1070,13 +1094,14 @@
       podiumOrder.forEach(({ item, rank, medal, height, border, bg }) => {
         if (!item) return;
         const c = TEAM_COLORS[item.team - 1];
+        const tLabel = getTeamLabel(item.team);
         const card = document.createElement("div");
         card.className = `bg-gradient-to-b ${bg} rounded-3xl p-5 border-4 ${border} shadow-lg flex flex-col justify-between ${height}`;
         card.innerHTML = `
           <div>
             <div class="text-4xl mb-1">${medal}</div>
             <div class="text-xs font-black text-slate-500">第${rank}位</div>
-            <div class="text-2xl sm:text-3xl font-black ${c.text} mt-1">${item.team}班</div>
+            <div class="text-2xl sm:text-3xl font-black ${c.text} mt-1">${tLabel}</div>
           </div>
           <div class="font-pop text-3xl sm:text-4xl font-black text-slate-800">
             ${item.score}<span class="text-base font-bold ml-1">pt</span>
@@ -1090,12 +1115,13 @@
       ranked.slice(3).forEach((item, idx) => {
         const rank = idx + 4;
         const c = TEAM_COLORS[item.team - 1];
+        const tLabel = getTeamLabel(item.team);
         const row = document.createElement("div");
         row.className = "flex items-center justify-between bg-slate-50 px-5 py-3 rounded-2xl border-2 border-slate-200 font-black";
         row.innerHTML = `
           <div class="flex items-center gap-3">
             <span class="text-slate-400 text-sm">第${rank}位</span>
-            <span class="px-3 py-0.5 rounded-xl text-sm ${c.bg} ${c.text}">${item.team}班</span>
+            <span class="px-3 py-0.5 rounded-xl text-sm ${c.bg} ${c.text}">${tLabel}</span>
           </div>
           <div class="font-pop text-xl text-slate-700">${item.score} <span class="text-xs">pt</span></div>
         `;
@@ -1110,11 +1136,12 @@
         const team = i + 1;
         const score = state.scores[i] || 0;
         const c = TEAM_COLORS[i];
+        const tLabel = getTeamLabel(team);
 
         const box = document.createElement("div");
         box.className = `rounded-2xl p-3 border-2 ${c.border} ${c.bg} flex flex-col items-center justify-between`;
         box.innerHTML = `
-          <div class="text-xs font-black ${c.text} mb-1">${team}班</div>
+          <div class="text-xs font-black ${c.text} mb-1">${tLabel}</div>
           <div class="font-pop text-2xl sm:text-3xl font-black text-slate-800 mb-2">${score}</div>
           <div class="flex items-center gap-2 w-full">
             <button data-score-team="${i}" data-score-delta="-1" class="score-btn flex-1 py-1 rounded-xl bg-white/80 hover:bg-white text-slate-600 font-black text-sm shadow-sm transition">-1</button>
@@ -1164,16 +1191,16 @@
     }
 
     // =========================================================================
-    // 10. DUMMY DATA GENERATOR
+    // 10. DUMMY DATA GENERATOR (TEAMS A-F)
     // =========================================================================
     function fillDummyData() {
       const sampleNames = [
-        ["佐藤 健太", "鈴木 美咲", "高橋 翔太", "田中 陽菜", "伊藤 大輝"],
-        ["渡辺 結衣", "山本 蓮", "中村 さくら", "小林 悠真", "加藤 凛"],
-        ["吉田 颯太", "山田 葵", "佐々木 陸", "山口 紬", "松本 湊"],
-        ["井上 芽依", "木村 樹", "林 詩織", "斎藤 朝陽", "清水 莉子"],
-        ["山崎 律", "森 琴音", "池田 暖", "橋本 花音", "阿部 碧"],
-        ["石川 凪", "山下 杏", "中島 悠斗", "小川 美月", "前田 陽向"]
+        ["佐藤 健太", "鈴木 美咲", "高橋 翔太", "田中 陽菜", "伊藤 大輝"], // A班
+        ["渡辺 結衣", "山本 蓮", "中村 さくら", "小林 悠真", "加藤 凛"],     // B班
+        ["吉田 颯太", "山田 葵", "佐々木 陸", "山口 紬", "松本 湊"],       // C班
+        ["井上 芽依", "木村 樹", "林 詩織", "斎藤 朝陽", "清水 莉子"],     // D班
+        ["山崎 律", "森 琴音", "池田 暖", "橋本 花音", "阿部 碧"],         // E班
+        ["石川 凪", "山下 杏", "中島 悠斗", "小川 美月", "前田 陽向"]      // F班
       ];
       const sampleAnswers = {
         1: [
@@ -1234,7 +1261,7 @@
       saveStateToStorage();
       renderHostScreen();
       playTone("submit");
-      showToast("テスト用ダミー回答を補充しました！", "success");
+      showToast("A〜F班のテスト用ダミー回答を補充しました！", "success");
     }
 
     function escapeHtml(str) {
@@ -1269,7 +1296,7 @@
         renderHostScreen();
       };
 
-      // Open Import Modal buttons (in Lobby table & in Round view)
+      // Open Import Modal buttons
       document.querySelectorAll(".open-import-btn").forEach((btn) => {
         btn.onclick = () => {
           playTone("pop");
@@ -1331,7 +1358,7 @@
             state.submissions[key] = {
               team,
               qNum,
-              name: nameVal || `${team}班の代表`,
+              name: nameVal || `${getTeamLabel(team)}の代表`,
               answer: ansVal
             };
           } else {
@@ -1469,7 +1496,7 @@
 
       // Reset Scores
       document.getElementById("reset-scores-btn").onclick = async () => {
-        const ok = await showConfirm("得点をリセットしますか？", "全6チームのスコアを 0 点に戻します。");
+        const ok = await showConfirm("得点をリセットしますか？", "A〜F班のスコアをすべて 0 点に戻します。");
         if (ok) {
           state.scores = [0, 0, 0, 0, 0, 0];
           saveStateToStorage();
