@@ -14,6 +14,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
   <!-- QRCode.js for Student Join QR -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- PeerJS for Cross-Device Real-Time Sync (Works on GitHub Pages without backend) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 
   <style>
     :root {
@@ -146,7 +148,7 @@
     <!-- Loading Screen -->
     <div id="loading-screen" class="flex-1 flex flex-col items-center justify-center p-6 text-center">
       <div class="w-16 h-16 border-4 border-pink-500 border-t-amber-400 rounded-full animate-spin mb-4"></div>
-      <p class="text-xl font-black text-slate-700">パーティー会場を準備中...</p>
+      <p id="loading-text" class="text-xl font-black text-slate-700">パーティー会場を準備中...</p>
     </div>
 
     <!-- Landing / Mode Selection Screen -->
@@ -248,6 +250,7 @@
           <span class="font-pop font-black text-lg text-pink-600">Guess Who!</span>
         </div>
         <div class="flex items-center gap-2">
+          <span id="student-conn-status" class="w-2.5 h-2.5 rounded-full bg-emerald-500" title="接続中"></span>
           <span class="text-xs font-bold text-slate-500">ROOM</span>
           <span id="student-header-room" class="font-pop font-black text-base bg-sky-100 text-sky-700 px-3 py-1 rounded-xl">----</span>
           <button id="student-back-home-btn" class="text-xs font-bold text-slate-400 hover:text-slate-600 px-2 py-1">
@@ -397,6 +400,7 @@
             </button>
             <div class="h-6 w-0.5 bg-slate-200 hidden sm:block"></div>
             <div class="flex items-center gap-2 bg-amber-100 border-2 border-amber-300 px-3 py-1 rounded-xl">
+              <span id="host-sync-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" title="リアルタイム待機状態"></span>
               <span class="text-xs font-black text-amber-800">ROOM:</span>
               <span id="host-room-code" class="font-pop font-black text-xl text-pink-600 tracking-widest">----</span>
               <button id="copy-room-url-btn" title="参加URLをコピー" class="ml-1 bg-white hover:bg-amber-50 text-amber-700 text-xs font-bold px-2 py-1 rounded-lg border border-amber-300 transition">
@@ -453,6 +457,9 @@
                 <div class="bg-amber-50 rounded-2xl p-3 border-2 border-amber-200 mb-3">
                   <div class="text-xs font-bold text-slate-500">ルームコード</div>
                   <div id="lobby-big-room-code" class="font-pop text-4xl font-black text-pink-600 tracking-widest">----</div>
+                  <div id="host-connection-badge" class="text-[11px] font-bold text-emerald-600 mt-1">
+                    📡 通信サーバー接続中...
+                  </div>
                 </div>
               </div>
               <p id="lobby-share-url-text" class="text-xs text-slate-400 break-all select-all bg-slate-50 p-2 rounded-xl w-full"></p>
@@ -627,7 +634,7 @@
     </div>
   </div>
 
-  <!-- Firebase & App Logic -->
+  <!-- Firebase & Cross-Device P2P Sync Logic -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -665,6 +672,7 @@
     ];
 
     const CARD_LETTERS = ["A", "B", "C", "D", "E", "F"];
+    const PEER_PREFIX = "guess-who-lhr-room-2026-";
 
     // =========================================================================
     // 2. APPLICATION STATE (STRICTLY ISOLATED PER ROOM CODE)
@@ -679,6 +687,11 @@
       unsubRoom: null,
       unsubSubmissions: null,
       broadcastChannel: null,
+
+      // PeerJS Cross-Device P2P Sync
+      peer: null,
+      hostConnections: [], // Connected student peers (when in host mode)
+      studentConn: null,     // Connection to host peer (when in student mode)
 
       // Room Data (Reset completely whenever switching/creating a room)
       questions: [...DEFAULT_QUESTIONS],
@@ -731,9 +744,7 @@
           synth.triggerAttackRelease(["A5", "E5"], "8n", now + 0.25);
           synth.triggerAttackRelease(["A5", "E5"], "4n", now + 0.5);
         }
-      } catch (e) {
-        // Ignore audio context autoplay restrictions
-      }
+      } catch (e) {}
     }
 
     // =========================================================================
@@ -811,7 +822,7 @@
         toast.style.opacity = "0";
         toast.style.transition = "opacity 0.3s";
         setTimeout(() => toast.remove(), 300);
-      }, 3200);
+      }, 3500);
     }
 
     function showConfirm(title, message) {
@@ -870,8 +881,23 @@
     }
 
     // =========================================================================
-    // 7. ROOM-ISOLATED STORAGE & REAL-TIME SYNC LAYER
+    // 7. CROSS-DEVICE REAL-TIME SYNC LAYER (PEERJS + LOCALSTORAGE + FIREBASE)
     // =========================================================================
+    function destroyPeer() {
+      if (state.studentConn) {
+        try { state.studentConn.close(); } catch {}
+        state.studentConn = null;
+      }
+      state.hostConnections.forEach((conn) => {
+        try { conn.close(); } catch {}
+      });
+      state.hostConnections = [];
+      if (state.peer) {
+        try { state.peer.destroy(); } catch {}
+        state.peer = null;
+      }
+    }
+
     function resetLocalRoomState() {
       if (state.unsubRoom) {
         state.unsubRoom();
@@ -885,6 +911,7 @@
         state.broadcastChannel.close();
         state.broadcastChannel = null;
       }
+      destroyPeer();
 
       state.questions = [...DEFAULT_QUESTIONS];
       state.scores = [0, 0, 0, 0, 0, 0];
@@ -908,10 +935,9 @@
       return `guess_who_isolated_room_${roomCode}`;
     }
 
-    function saveLocalFallbackRoom(roomCode) {
-      if (!roomCode) return;
-      const payload = {
-        roomCode: String(roomCode),
+    function buildSyncPayload() {
+      return {
+        roomCode: String(state.roomCode),
         questions: state.questions,
         scores: state.scores,
         submissions: state.submissions,
@@ -919,10 +945,25 @@
         revealedCards: state.revealedCards,
         updatedAt: Date.now()
       };
-      localStorage.setItem(getLocalStorageKey(roomCode), JSON.stringify(payload));
-      if (state.broadcastChannel) {
-        state.broadcastChannel.postMessage({ type: "ROOM_SYNC", roomCode: String(roomCode), payload });
+    }
+
+    function broadcastStateToAllConnectedPeers() {
+      const payload = buildSyncPayload();
+      // 1. Save to localStorage for same-device tabs
+      if (state.roomCode) {
+        localStorage.setItem(getLocalStorageKey(state.roomCode), JSON.stringify(payload));
       }
+      // 2. BroadcastChannel for same-browser tabs
+      if (state.broadcastChannel) {
+        state.broadcastChannel.postMessage({ type: "ROOM_SYNC", roomCode: state.roomCode, payload });
+      }
+      // 3. PeerJS WebRTC connections to all connected student iPads/smartphones
+      state.hostConnections = state.hostConnections.filter((conn) => conn && conn.open);
+      state.hostConnections.forEach((conn) => {
+        try {
+          conn.send({ type: "STATE_UPDATE", payload });
+        } catch {}
+      });
     }
 
     function loadLocalFallbackRoom(roomCode) {
@@ -933,6 +974,160 @@
       } catch {
         return null;
       }
+    }
+
+    // Start Host Peer Server so any iPad/smartphone on the internet can connect via 4-digit room code
+    function startHostPeerServer(roomCode) {
+      return new Promise((resolve) => {
+        if (typeof Peer === "undefined") {
+          resolve(false);
+          return;
+        }
+        destroyPeer();
+        const peerId = `${PEER_PREFIX}${roomCode}`;
+        const peer = new Peer(peerId, { debug: 0 });
+        state.peer = peer;
+
+        let settled = false;
+        const timeout = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            resolve(false);
+          }
+        }, 6000);
+
+        peer.on("open", () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeout);
+            const badge = document.getElementById("host-connection-badge");
+            if (badge) badge.textContent = "🟢 生徒端末の接続受付中（リアルタイム同期）";
+            const dot = document.getElementById("host-sync-dot");
+            if (dot) {
+              dot.classList.remove("bg-amber-500");
+              dot.classList.add("bg-emerald-500");
+            }
+            resolve(true);
+          }
+        });
+
+        peer.on("connection", (conn) => {
+          state.hostConnections.push(conn);
+
+          conn.on("open", () => {
+            // Immediately send current room state (questions, existing submissions) to the newly joined iPad
+            conn.send({ type: "STATE_UPDATE", payload: buildSyncPayload() });
+          });
+
+          conn.on("data", async (msg) => {
+            if (!msg || typeof msg !== "object") return;
+            if (msg.type === "REQUEST_STATE") {
+              conn.send({ type: "STATE_UPDATE", payload: buildSyncPayload() });
+            } else if (msg.type === "SUBMIT_ANSWER" && msg.record) {
+              const r = msg.record;
+              if (r.team && r.qNum && r.answer) {
+                const key = `${r.team}_${r.qNum}`;
+                state.submissions[key] = {
+                  team: Number(r.team),
+                  qNum: Number(r.qNum),
+                  name: String(r.name || "").trim(),
+                  answer: String(r.answer || "").trim(),
+                  updatedAt: Date.now()
+                };
+                playTone("pop");
+                showToast(`📩 ${r.team}班（${r.name}）の第${r.qNum}問を受信しました！`, "success");
+                broadcastStateToAllConnectedPeers();
+                onRoomStateUpdated();
+              }
+            }
+          });
+
+          conn.on("close", () => {
+            state.hostConnections = state.hostConnections.filter((c) => c !== conn);
+          });
+        });
+
+        peer.on("error", (err) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeout);
+            resolve(false);
+          }
+          const badge = document.getElementById("host-connection-badge");
+          if (badge && err && err.type === "unavailable-id") {
+            badge.textContent = "⚠️ 別タブで同じコードが開かれています";
+          }
+        });
+      });
+    }
+
+    // Connect Student iPad/Smartphone to Host PC via 4-digit room code
+    function connectStudentToHostPeer(roomCode) {
+      return new Promise((resolve) => {
+        // 1. Check same-device localStorage first (for single-PC testing)
+        const localData = loadLocalFallbackRoom(roomCode);
+        if (localData) {
+          state.questions = localData.questions || [...DEFAULT_QUESTIONS];
+          state.scores = localData.scores || [0, 0, 0, 0, 0, 0];
+          state.submissions = localData.submissions || {};
+          state.shuffleSeeds = localData.shuffleSeeds || { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
+          state.revealedCards = localData.revealedCards || {};
+        }
+
+        if (typeof Peer === "undefined") {
+          resolve(!!localData);
+          return;
+        }
+
+        destroyPeer();
+        const peer = new Peer({ debug: 0 });
+        state.peer = peer;
+
+        let settled = false;
+        const finish = (ok) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeout);
+            resolve(ok);
+          }
+        };
+
+        const timeout = setTimeout(() => {
+          // If P2P timed out, succeed only if same-device localStorage had the room
+          finish(!!localData);
+        }, 6500);
+
+        peer.on("open", () => {
+          const hostPeerId = `${PEER_PREFIX}${roomCode}`;
+          const conn = peer.connect(hostPeerId, { reliable: true });
+          state.studentConn = conn;
+
+          conn.on("open", () => {
+            conn.send({ type: "REQUEST_STATE" });
+          });
+
+          conn.on("data", (msg) => {
+            if (msg && msg.type === "STATE_UPDATE" && msg.payload) {
+              const p = msg.payload;
+              state.questions = p.questions || [...DEFAULT_QUESTIONS];
+              state.scores = p.scores || [0, 0, 0, 0, 0, 0];
+              state.submissions = p.submissions || {};
+              state.shuffleSeeds = p.shuffleSeeds || { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
+              state.revealedCards = p.revealedCards || {};
+              onRoomStateUpdated();
+              finish(true);
+            }
+          });
+
+          conn.on("error", () => {
+            finish(!!localData);
+          });
+        });
+
+        peer.on("error", () => {
+          finish(!!localData);
+        });
+      });
     }
 
     async function generateUniqueRoomCode() {
@@ -970,13 +1165,11 @@
 
       if (state.useFirebase && state.db) {
         try {
-          // Ensure any stale subcollection docs (just in case) are cleared
           const existingSubs = await getDocs(getSubmissionsColRef(newCode));
           const deletePromises = [];
           existingSubs.forEach((d) => deletePromises.push(deleteDoc(d.ref)));
           if (deletePromises.length > 0) await Promise.all(deletePromises);
 
-          // Create clean room document
           await setDoc(getRoomDocRef(newCode), {
             roomCode: newCode,
             questions: [...DEFAULT_QUESTIONS],
@@ -986,53 +1179,21 @@
             createdAt: serverTimestamp()
           });
         } catch (err) {
-          console.warn("Firestore room creation fallback to localStorage:", err);
           state.useFirebase = false;
         }
       }
 
-      if (!state.useFirebase) {
-        saveLocalFallbackRoom(newCode);
-      }
-
-      subscribeToRoom(newCode);
+      broadcastStateToAllConnectedPeers();
+      subscribeToRoomAsHost(newCode);
+      await startHostPeerServer(newCode);
       return newCode;
     }
 
-    async function checkRoomExists(roomCode) {
-      const code = String(roomCode).trim();
-      if (!/^\d{4}$/.test(code)) return false;
-
-      if (state.useFirebase && state.db) {
-        try {
-          const snap = await getDoc(getRoomDocRef(code));
-          return snap.exists();
-        } catch {
-          return !!loadLocalFallbackRoom(code);
-        }
-      }
-      return !!loadLocalFallbackRoom(code);
-    }
-
-    function subscribeToRoom(roomCode) {
+    function subscribeToRoomAsHost(roomCode) {
       const targetCode = String(roomCode).trim();
-      if (state.unsubRoom) {
-        state.unsubRoom();
-        state.unsubRoom = null;
-      }
-      if (state.unsubSubmissions) {
-        state.unsubSubmissions();
-        state.unsubSubmissions = null;
-      }
-      if (state.broadcastChannel) {
-        state.broadcastChannel.close();
-        state.broadcastChannel = null;
-      }
-
       state.roomCode = targetCode;
 
       if (state.useFirebase && state.db) {
-        // Subscribe to room metadata
         state.unsubRoom = onSnapshot(getRoomDocRef(targetCode), (docSnap) => {
           if (state.roomCode !== targetCode) return;
           if (docSnap.exists()) {
@@ -1049,7 +1210,6 @@
           }
         });
 
-        // Subscribe ONLY to this room's submissions subcollection
         state.unsubSubmissions = onSnapshot(getSubmissionsColRef(targetCode), (querySnap) => {
           if (state.roomCode !== targetCode) return;
           const nextSubs = {};
@@ -1063,7 +1223,6 @@
           onRoomStateUpdated();
         });
       } else {
-        // LocalStorage + BroadcastChannel isolated per roomCode
         const localData = loadLocalFallbackRoom(targetCode);
         if (localData) {
           state.questions = localData.questions || [...DEFAULT_QUESTIONS];
@@ -1083,27 +1242,52 @@
               state.submissions = p.submissions || {};
               state.shuffleSeeds = p.shuffleSeeds || { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
               state.revealedCards = p.revealedCards || {};
+              broadcastStateToAllConnectedPeers();
               onRoomStateUpdated();
             }
           };
         }
 
-        window.addEventListener("storage", (e) => {
-          if (e.key === getLocalStorageKey(targetCode) && e.newValue) {
-            try {
-              const p = JSON.parse(e.newValue);
-              state.questions = p.questions || [...DEFAULT_QUESTIONS];
-              state.scores = p.scores || [0, 0, 0, 0, 0, 0];
-              state.submissions = p.submissions || {};
-              state.shuffleSeeds = p.shuffleSeeds || { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
-              state.revealedCards = p.revealedCards || {};
-              onRoomStateUpdated();
-            } catch {}
-          }
-        });
-
         onRoomStateUpdated();
       }
+    }
+
+    async function joinRoomAsStudent(roomCode) {
+      const targetCode = String(roomCode).trim();
+      if (!/^\d{4}$/.test(targetCode)) return false;
+
+      resetLocalRoomState();
+      state.roomCode = targetCode;
+
+      if (state.useFirebase && state.db) {
+        try {
+          const snap = await getDoc(getRoomDocRef(targetCode));
+          if (!snap.exists()) return false;
+          subscribeToRoomAsHost(targetCode);
+          return true;
+        } catch {}
+      }
+
+      // Connect to Host PC via PeerJS (or same-browser localStorage)
+      const connected = await connectStudentToHostPeer(targetCode);
+      if (!connected) {
+        resetLocalRoomState();
+        return false;
+      }
+
+      if ("BroadcastChannel" in window) {
+        state.broadcastChannel = new BroadcastChannel(`guess_who_channel_${targetCode}`);
+        state.broadcastChannel.onmessage = (event) => {
+          if (event.data && event.data.type === "ROOM_SYNC" && event.data.roomCode === targetCode) {
+            const p = event.data.payload;
+            state.questions = p.questions || [...DEFAULT_QUESTIONS];
+            state.submissions = p.submissions || {};
+            onRoomStateUpdated();
+          }
+        };
+      }
+
+      return true;
     }
 
     async function persistRoomMetadata(partialUpdate) {
@@ -1112,11 +1296,11 @@
       if (state.useFirebase && state.db) {
         try {
           await updateDoc(getRoomDocRef(state.roomCode), partialUpdate);
-        } catch (e) {
-          saveLocalFallbackRoom(state.roomCode);
+        } catch {
+          broadcastStateToAllConnectedPeers();
         }
       } else {
-        saveLocalFallbackRoom(state.roomCode);
+        broadcastStateToAllConnectedPeers();
         onRoomStateUpdated();
       }
     }
@@ -1138,13 +1322,24 @@
         try {
           const subRef = doc(state.db, "artifacts", state.appId, "public", "data", "rooms", String(state.roomCode), "submissions", key);
           await setDoc(subRef, record);
-        } catch (e) {
-          saveLocalFallbackRoom(state.roomCode);
-        }
-      } else {
-        saveLocalFallbackRoom(state.roomCode);
-        onRoomStateUpdated();
+          return;
+        } catch {}
       }
+
+      // 1. Send via PeerJS directly to Host PC if connected
+      if (state.studentConn && state.studentConn.open) {
+        state.studentConn.send({ type: "SUBMIT_ANSWER", record });
+      } else if (state.mode === "student") {
+        // Attempt quick reconnect if connection dropped
+        await connectStudentToHostPeer(state.roomCode);
+        if (state.studentConn && state.studentConn.open) {
+          state.studentConn.send({ type: "SUBMIT_ANSWER", record });
+        }
+      }
+
+      // 2. Also update localStorage & BroadcastChannel for same-device tabs
+      broadcastStateToAllConnectedPeers();
+      onRoomStateUpdated();
     }
 
     async function clearAllSubmissionsInCurrentRoom() {
@@ -1159,11 +1354,11 @@
           snap.forEach((d) => tasks.push(deleteDoc(d.ref)));
           await Promise.all(tasks);
           await updateDoc(getRoomDocRef(state.roomCode), { revealedCards: {} });
-        } catch (e) {
-          saveLocalFallbackRoom(state.roomCode);
+        } catch {
+          broadcastStateToAllConnectedPeers();
         }
       } else {
-        saveLocalFallbackRoom(state.roomCode);
+        broadcastStateToAllConnectedPeers();
         onRoomStateUpdated();
       }
     }
@@ -1380,7 +1575,7 @@
       document.getElementById("round-count-badge").textContent = `${shuffled.length}人の回答`;
       document.getElementById("round-q-title").textContent = state.questions[qNum - 1] || "";
 
-      // Responder Name Pool (sorted by team order so it doesn't give away card order)
+      // Responder Name Pool
       const poolEl = document.getElementById("round-responder-pool");
       poolEl.innerHTML = "";
       const byTeam = [...shuffled].sort((a, b) => a.team - b.team);
@@ -1427,7 +1622,7 @@
 
         cardWrap.innerHTML = `
           <div class="flip-card-inner">
-            <!-- FRONT: Anonymous Answer -->
+            <!-- FRONT: Anonymous Answer (Top-Left Aligned) -->
             <div class="flip-card-front bg-white p-6 shadow-lg border-4 border-amber-300 hover:border-pink-400 transition flex flex-col justify-between">
               <div class="flex items-center justify-between mb-3">
                 <span class="font-pop font-black text-2xl w-10 h-10 rounded-2xl bg-gradient-to-br from-pink-500 to-amber-500 text-white flex items-center justify-center shadow">
@@ -1482,7 +1677,6 @@
       const podiumEl = document.getElementById("finale-podium");
       podiumEl.innerHTML = "";
 
-      // Display order on podium: 2nd, 1st, 3rd
       const podiumOrder = [
         { item: ranked[1], rank: 2, medal: "🥈", height: "h-44", border: "border-slate-300", bg: "from-slate-100 to-slate-200" },
         { item: ranked[0], rank: 1, medal: "👑", height: "h-56", border: "border-amber-400", bg: "from-amber-100 via-yellow-100 to-pink-100" },
@@ -1677,15 +1871,21 @@
           showToast("4桁のルームコードを入力してください", "warning");
           return;
         }
-        const exists = await checkRoomExists(code);
-        if (!exists) {
-          showToast("そのルームコードは見つかりません。先生に確認してね！", "error");
-          return;
+        const btn = document.getElementById("enter-student-btn");
+        btn.disabled = true;
+        btn.textContent = "ルームに接続中... 🔄";
+        try {
+          const ok = await joinRoomAsStudent(code);
+          if (!ok) {
+            showToast("そのルームコードが見つかりません。先生の画面が開いているか確認してね！", "error");
+            return;
+          }
+          playTone("pop");
+          showScreen("student");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "回答画面へ進む 🚀";
         }
-        resetLocalRoomState();
-        subscribeToRoom(code);
-        playTone("pop");
-        showScreen("student");
       };
 
       // Landing: Create brand new host room
@@ -1696,7 +1896,7 @@
         try {
           const newCode = await createBrandNewRoom();
           playTone("submit");
-          showToast(`新しいルーム「${newCode}」を作成しました！（回答0件で初期化済み）`, "success");
+          showToast(`新しいルーム「${newCode}」を作成しました！`, "success");
           showScreen("host");
         } finally {
           btn.disabled = false;
@@ -1711,13 +1911,14 @@
           showToast("4桁のルームコードを入力してください", "warning");
           return;
         }
-        const exists = await checkRoomExists(code);
-        if (!exists) {
-          showToast("指定されたルームコードが見つかりません", "error");
+        const localData = loadLocalFallbackRoom(code);
+        if (!localData && !state.useFirebase) {
+          showToast("この端末に保存されたルームデータが見つかりません", "error");
           return;
         }
         resetLocalRoomState();
-        subscribeToRoom(code);
+        subscribeToRoomAsHost(code);
+        await startHostPeerServer(code);
         playTone("pop");
         showToast(`ルーム「${code}」を再開しました`, "info");
         showScreen("host");
@@ -1729,7 +1930,7 @@
         showScreen("landing");
       };
       document.getElementById("host-home-btn").onclick = async () => {
-        const ok = await showConfirm("トップ画面に戻りますか？", "ルームコード（" + state.roomCode + "）を控えておけば、いつでも続きから再開できます。");
+        const ok = await showConfirm("トップ画面に戻りますか？", "トップ画面に戻ると生徒端末とのリアルタイム接続が切断されます。");
         if (ok) {
           resetLocalRoomState();
           showScreen("landing");
@@ -1997,21 +2198,22 @@
           state.useFirebase = true;
         }
       } catch (err) {
-        console.warn("Running in local/GitHub Pages mode:", err);
         state.useFirebase = false;
       }
 
-      // Check URL query parameter (?room=1234) for direct QR code join
+      // Check URL query parameter (?room=1234) for direct QR code join from iPad/Smartphone
       const params = new URLSearchParams(window.location.search);
       const roomParam = params.get("room");
       if (roomParam && /^\d{4}$/.test(roomParam.trim())) {
         const code = roomParam.trim();
         document.getElementById("landing-room-input").value = code;
-        const exists = await checkRoomExists(code);
-        if (exists) {
-          subscribeToRoom(code);
+        document.getElementById("loading-text").textContent = `ルーム「${code}」に接続中...`;
+        const ok = await joinRoomAsStudent(code);
+        if (ok) {
           showScreen("student");
           return;
+        } else {
+          showToast("ルームに接続できませんでした。コードを確認してもう一度お試しください。", "warning");
         }
       }
 
