@@ -1,0 +1,1834 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guess Who! 〜誰の回答でしょう？〜</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Zen Maru Gothic & Poppins -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet" />
+  <!-- Tone.js for Party Sound Effects -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <!-- QRCode.js for Student Join QR -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <style>
+    :root {
+      --font-jp: 'Zen Maru Gothic', sans-serif;
+      --font-en: 'Poppins', sans-serif;
+    }
+
+    body {
+      font-family: var(--font-jp);
+      background: radial-gradient(circle at top left, #fff7ed 0%, #fef3c7 45%, #fce7f3 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
+      color: #1e293b;
+    }
+
+    .font-pop {
+      font-family: var(--font-en), var(--font-jp);
+    }
+
+    /* Party Background Floating Shapes */
+    .party-bg-pattern {
+      background-image:
+        radial-gradient(#f59e0b 1.5px, transparent 1.5px),
+        radial-gradient(#ec4899 1.5px, #fffbeb 1.5px);
+      background-size: 40px 40px;
+      background-position: 0 0, 20px 20px;
+    }
+
+    /* 3D Card Flip Animation for Answer Reveal */
+    .flip-card {
+      perspective: 1200px;
+    }
+    .flip-card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transform-style: preserve-3d;
+    }
+    .flip-card.flipped .flip-card-inner {
+      transform: rotateY(180deg);
+    }
+    .flip-card-front,
+    .flip-card-back {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
+      border-radius: 1.5rem;
+    }
+    .flip-card-back {
+      transform: rotateY(180deg);
+    }
+
+    /* Bounce & Pop Animations */
+    @keyframes popIn {
+      0% { transform: scale(0.8); opacity: 0; }
+      70% { transform: scale(1.05); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop-in {
+      animation: popIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-8px) rotate(3deg); }
+    }
+    .animate-float {
+      animation: floatSlow 3.5s ease-in-out infinite;
+    }
+
+    /* Confetti Canvas */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.5);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #f59e0b;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="party-bg-pattern selection:bg-pink-300 selection:text-pink-950">
+  <!-- Confetti Overlay -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Toast Notification Container (Replaces alert/confirm) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Custom Confirmation Modal -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 border-4 border-amber-400 animate-pop-in">
+      <div class="text-center">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-amber-100 text-amber-600 text-3xl mb-3">
+          🤔
+        </div>
+        <h3 id="confirm-title" class="text-xl font-black text-slate-800 mb-2">確認</h3>
+        <p id="confirm-message" class="text-slate-600 text-sm mb-6 leading-relaxed"></p>
+        <div class="flex gap-3 justify-center">
+          <button id="confirm-cancel-btn" class="flex-1 py-3 px-4 rounded-2xl font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+            キャンセル
+          </button>
+          <button id="confirm-ok-btn" class="flex-1 py-3 px-4 rounded-2xl font-bold bg-gradient-to-r from-pink-500 to-amber-500 hover:from-pink-600 hover:to-amber-600 text-white shadow-lg transition">
+            OK！
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Container -->
+  <div id="app" class="min-h-screen flex flex-col">
+    <!-- Loading Screen -->
+    <div id="loading-screen" class="flex-1 flex flex-col items-center justify-center p-6 text-center">
+      <div class="w-16 h-16 border-4 border-pink-500 border-t-amber-400 rounded-full animate-spin mb-4"></div>
+      <p class="text-xl font-black text-slate-700">パーティー会場を準備中...</p>
+    </div>
+
+    <!-- Landing / Mode Selection Screen -->
+    <div id="landing-screen" class="hidden flex-1 flex flex-col items-center justify-center p-4 sm:p-8">
+      <div class="max-w-3xl w-full text-center">
+        <!-- Title Header -->
+        <div class="inline-block bg-white/90 backdrop-blur px-5 py-1.5 rounded-full border-2 border-amber-400 shadow-sm mb-4 animate-float">
+          <span class="text-sm sm:text-base font-black text-amber-600 tracking-wider">🎉 6チーム対抗・LHRレクリエーション 🎉</span>
+        </div>
+        <h1 class="font-pop text-5xl sm:text-7xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-pink-600 via-amber-500 to-indigo-600 drop-shadow-sm mb-2">
+          Guess Who!
+        </h1>
+        <p class="text-xl sm:text-2xl font-black text-slate-700 mb-8">
+          〜 誰の回答でしょう？ 〜
+        </p>
+
+        <!-- Mode Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-left">
+          <!-- Student Mode Card -->
+          <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-xl border-4 border-sky-400 hover:border-sky-500 transition flex flex-col justify-between">
+            <div>
+              <div class="w-14 h-14 rounded-2xl bg-sky-100 text-sky-600 flex items-center justify-center text-3xl mb-4 shadow-inner">
+                📱
+              </div>
+              <h2 class="text-2xl font-black text-slate-800 mb-2">生徒として参加する</h2>
+              <p class="text-slate-600 text-sm mb-6 leading-relaxed">
+                自分のスマホ・タブレットから回答を送ります。担当する質問番号を決めてから参加しよう！
+              </p>
+            </div>
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-black text-slate-500 uppercase tracking-wider mb-1">ルームコード（4桁）</label>
+                <input
+                  id="landing-room-input"
+                  type="text"
+                  maxlength="4"
+                  inputmode="numeric"
+                  placeholder="例: 1234"
+                  class="w-full text-center font-pop text-2xl font-black tracking-widest py-3 px-4 rounded-2xl border-2 border-slate-200 focus:border-sky-500 focus:outline-none bg-slate-50"
+                />
+              </div>
+              <button
+                id="enter-student-btn"
+                class="w-full py-4 px-6 rounded-2xl font-black text-lg text-white bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-600 hover:to-indigo-600 shadow-lg hover:shadow-xl transform active:scale-95 transition"
+              >
+                回答画面へ進む 🚀
+              </button>
+            </div>
+          </div>
+
+          <!-- Host / Teacher Mode Card -->
+          <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-xl border-4 border-pink-400 hover:border-pink-500 transition flex flex-col justify-between">
+            <div>
+              <div class="w-14 h-14 rounded-2xl bg-pink-100 text-pink-600 flex items-center justify-center text-3xl mb-4 shadow-inner">
+                🎤
+              </div>
+              <h2 class="text-2xl font-black text-slate-800 mb-2">先生・司会画面を開く</h2>
+              <p class="text-slate-600 text-sm mb-6 leading-relaxed">
+                プロジェクター投影用の司会画面です。新しいルームを作成するか、既存のルームコードで再開できます。
+              </p>
+            </div>
+            <div class="space-y-3">
+              <button
+                id="create-host-room-btn"
+                class="w-full py-4 px-6 rounded-2xl font-black text-lg text-white bg-gradient-to-r from-pink-500 via-rose-500 to-amber-500 hover:from-pink-600 hover:to-amber-600 shadow-lg hover:shadow-xl transform active:scale-95 transition"
+              >
+                新しくルームを作る ✨
+              </button>
+              <div class="flex gap-2">
+                <input
+                  id="resume-room-input"
+                  type="text"
+                  maxlength="4"
+                  inputmode="numeric"
+                  placeholder="既存コード"
+                  class="w-1/2 text-center font-pop text-lg font-bold tracking-widest py-2.5 px-3 rounded-xl border-2 border-slate-200 focus:border-pink-500 focus:outline-none bg-slate-50"
+                />
+                <button
+                  id="resume-host-room-btn"
+                  class="w-1/2 py-2.5 px-3 rounded-xl font-bold text-sm bg-pink-100 hover:bg-pink-200 text-pink-700 transition"
+                >
+                  続きから再開
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =========================================================
+         STUDENT MODE SCREEN
+    ========================================================== -->
+    <div id="student-screen" class="hidden flex-1 flex flex-col max-w-lg w-full mx-auto p-4 sm:p-6">
+      <!-- Top Bar -->
+      <header class="flex items-center justify-between bg-white/90 backdrop-blur rounded-2xl px-4 py-3 shadow-sm border-2 border-sky-200 mb-5">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🎉</span>
+          <span class="font-pop font-black text-lg text-pink-600">Guess Who!</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold text-slate-500">ROOM</span>
+          <span id="student-header-room" class="font-pop font-black text-base bg-sky-100 text-sky-700 px-3 py-1 rounded-xl">----</span>
+          <button id="student-back-home-btn" class="text-xs font-bold text-slate-400 hover:text-slate-600 px-2 py-1">
+            戻る
+          </button>
+        </div>
+      </header>
+
+      <!-- Step 1: Team, Question Number, Name Entry (Question Hidden) -->
+      <div id="student-step-1" class="bg-white rounded-3xl p-6 shadow-xl border-4 border-sky-400 animate-pop-in">
+        <div class="text-center mb-6">
+          <span class="inline-block bg-amber-100 text-amber-800 text-xs font-black px-3 py-1 rounded-full mb-2">
+            STEP 1 / 2
+          </span>
+          <h2 class="text-2xl font-black text-slate-800">エントリー情報を入力</h2>
+          <p class="text-xs text-slate-500 mt-1">
+            ※「質問を開く！」を押すまで問題文は表示されません
+          </p>
+        </div>
+
+        <div class="space-y-5">
+          <!-- Team Selection -->
+          <div>
+            <label class="block text-sm font-black text-slate-700 mb-2">① あなたの班を選んでください</label>
+            <div id="student-team-grid" class="grid grid-cols-3 gap-2.5">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Question Number Selection -->
+          <div>
+            <label class="block text-sm font-black text-slate-700 mb-2">② 担当する問題番号を選んでください</label>
+            <div id="student-qnum-grid" class="grid grid-cols-5 gap-2">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Student Name -->
+          <div>
+            <label for="student-name-input" class="block text-sm font-black text-slate-700 mb-2">③ あなたの名前（クラスで分かる名前）</label>
+            <input
+              id="student-name-input"
+              type="text"
+              maxlength="20"
+              placeholder="例：山田 太郎 / たろう"
+              class="w-full py-3.5 px-4 rounded-2xl border-2 border-slate-200 focus:border-sky-500 focus:outline-none text-lg font-bold bg-slate-50"
+            />
+          </div>
+
+          <!-- Warning if team already submitted for this question -->
+          <div id="student-duplicate-warning" class="hidden bg-amber-50 border-2 border-amber-300 rounded-2xl p-3 text-xs text-amber-800 font-bold">
+            ⚠️ この班のこの問題には、すでに「<span id="existing-submitter-name"></span>」さんが回答済みです。続行すると上書きされます。
+          </div>
+
+          <button
+            id="open-question-btn"
+            class="w-full py-4 px-6 rounded-2xl font-black text-lg text-white bg-gradient-to-r from-amber-500 to-pink-500 hover:from-amber-600 hover:to-pink-600 shadow-lg transform active:scale-95 transition flex items-center justify-center gap-2"
+          >
+            <span>🔒 質問を開く！</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 2: Question Prompt & Answer Submission -->
+      <div id="student-step-2" class="hidden bg-white rounded-3xl p-6 shadow-xl border-4 border-pink-400 animate-pop-in">
+        <div class="flex items-center justify-between mb-4">
+          <span id="student-badge-summary" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-indigo-100 text-indigo-700">
+            1班 ・ 第1問 ・ 山田
+          </span>
+          <button id="student-change-info-btn" class="text-xs font-bold text-slate-400 hover:text-slate-600 underline">
+            担当を変更
+          </button>
+        </div>
+
+        <!-- Question Card -->
+        <div class="bg-gradient-to-br from-amber-50 via-pink-50 to-indigo-50 rounded-2xl p-5 border-2 border-pink-200 mb-5">
+          <div class="text-xs font-black text-pink-600 tracking-wider mb-1" id="student-q-label">第1問のお題</div>
+          <h3 id="student-q-text" class="text-2xl font-black text-slate-800 leading-snug">
+            好きな食べ物は？
+          </h3>
+        </div>
+
+        <!-- Answer Input -->
+        <div class="space-y-4">
+          <div>
+            <label for="student-answer-input" class="block text-sm font-black text-slate-700 mb-1.5">
+              あなたの回答を入力しよう！
+            </label>
+            <textarea
+              id="student-answer-input"
+              rows="4"
+              maxlength="140"
+              placeholder="1〜2文くらいで書くと、みんなが推理しやすくて盛り上がります！（最大140文字）"
+              class="w-full p-4 rounded-2xl border-2 border-slate-200 focus:border-pink-500 focus:outline-none text-base font-medium bg-slate-50 resize-none"
+            ></textarea>
+            <div class="flex justify-between items-center mt-1 text-xs text-slate-400 font-bold">
+              <span>💡 秘密厳守！班の人には見せないでね</span>
+              <span><span id="student-char-count">0</span> / 140</span>
+            </div>
+          </div>
+
+          <button
+            id="submit-answer-btn"
+            class="w-full py-4 px-6 rounded-2xl font-black text-lg text-white bg-gradient-to-r from-pink-500 via-rose-500 to-amber-500 hover:from-pink-600 hover:to-amber-600 shadow-lg transform active:scale-95 transition"
+          >
+            回答を送信する！ 📨
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 3: Submission Complete Screen -->
+      <div id="student-step-3" class="hidden bg-white rounded-3xl p-8 shadow-xl border-4 border-emerald-400 text-center animate-pop-in">
+        <div class="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-5xl mx-auto mb-4 animate-bounce">
+          🎉
+        </div>
+        <h2 class="text-2xl font-black text-slate-800 mb-2">送信完了！</h2>
+        <p class="text-slate-600 font-bold mb-6 leading-relaxed">
+          司会者の画面を見て待ってね！<br />
+          自分の問題が投影されたら、ポーカーフェイスを貫こう😎
+        </p>
+
+        <div class="bg-slate-50 rounded-2xl p-4 border-2 border-slate-200 text-left mb-6">
+          <div class="text-xs font-black text-slate-400 mb-1" id="submitted-summary-meta">1班 / 第1問 / 名前</div>
+          <div class="text-xs font-bold text-pink-600 mb-1" id="submitted-summary-q">お題：</div>
+          <p class="text-base font-bold text-slate-800 whitespace-pre-wrap" id="submitted-summary-a"></p>
+        </div>
+
+        <button
+          id="edit-submitted-btn"
+          class="w-full py-3 px-4 rounded-2xl font-bold text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+        >
+          回答を修正する ✏️
+        </button>
+      </div>
+    </div>
+
+    <!-- =========================================================
+         HOST / PROJECTOR MODE SCREEN
+    ========================================================== -->
+    <div id="host-screen" class="hidden flex-1 flex flex-col">
+      <!-- Top Navigation Bar -->
+      <header class="bg-white/95 backdrop-blur border-b-4 border-amber-300 shadow-sm px-4 sm:px-6 py-3 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <!-- Brand & Room Info -->
+          <div class="flex items-center gap-3">
+            <button id="host-home-btn" class="flex items-center gap-2 hover:opacity-80 transition">
+              <span class="text-2xl">🎉</span>
+              <span class="font-pop font-black text-xl sm:text-2xl text-transparent bg-clip-text bg-gradient-to-r from-pink-600 to-amber-500">
+                Guess Who!
+              </span>
+            </button>
+            <div class="h-6 w-0.5 bg-slate-200 hidden sm:block"></div>
+            <div class="flex items-center gap-2 bg-amber-100 border-2 border-amber-300 px-3 py-1 rounded-xl">
+              <span class="text-xs font-black text-amber-800">ROOM:</span>
+              <span id="host-room-code" class="font-pop font-black text-xl text-pink-600 tracking-widest">----</span>
+              <button id="copy-room-url-btn" title="参加URLをコピー" class="ml-1 bg-white hover:bg-amber-50 text-amber-700 text-xs font-bold px-2 py-1 rounded-lg border border-amber-300 transition">
+                URLコピー 📋
+              </button>
+            </div>
+          </div>
+
+          <!-- Navigation Tabs -->
+          <nav class="flex items-center gap-1.5 sm:gap-2 bg-slate-100 p-1.5 rounded-2xl overflow-x-auto">
+            <button data-host-tab="lobby" class="host-tab-btn px-3 sm:px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition bg-white text-pink-600 shadow-sm">
+              📊 受付・状況
+            </button>
+            <button data-host-tab="q1" class="host-tab-btn px-3 sm:px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition text-slate-600 hover:bg-white/60">
+              第1問
+            </button>
+            <button data-host-tab="q2" class="host-tab-btn px-3 sm:px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition text-slate-600 hover:bg-white/60">
+              第2問
+            </button>
+            <button data-host-tab="q3" class="host-tab-btn px-3 sm:px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition text-slate-600 hover:bg-white/60">
+              第3問
+            </button>
+            <button data-host-tab="q4" class="host-tab-btn px-3 sm:px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition text-slate-600 hover:bg-white/60">
+              第4問
+            </button>
+            <button data-host-tab="q5" class="host-tab-btn px-3 sm:px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition text-slate-600 hover:bg-white/60">
+              第5問
+            </button>
+            <button data-host-tab="finale" class="host-tab-btn px-3 sm:px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition text-amber-700 hover:bg-amber-100">
+              🏆 結果発表
+            </button>
+          </nav>
+
+          <!-- Sound Toggle -->
+          <button id="sound-toggle-btn" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition" title="効果音 ON/OFF">
+            🔊
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Host Content Area -->
+      <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 flex flex-col gap-6">
+        <!-- TAB 1: LOBBY / SUBMISSION DASHBOARD -->
+        <section id="host-view-lobby" class="space-y-6 animate-pop-in">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Left: QR Code & Join Instructions -->
+            <div class="bg-white rounded-3xl p-6 shadow-lg border-4 border-sky-300 flex flex-col items-center text-center justify-between">
+              <div>
+                <span class="inline-block bg-sky-100 text-sky-700 text-xs font-black px-3 py-1 rounded-full mb-2">
+                  生徒参加用 QRコード
+                </span>
+                <h2 class="text-xl font-black text-slate-800 mb-3">スマホで読み取って参加！</h2>
+                <div id="qrcode-container" class="bg-white p-3 rounded-2xl border-2 border-slate-200 inline-block shadow-inner mb-3"></div>
+                <div class="bg-amber-50 rounded-2xl p-3 border-2 border-amber-200 mb-3">
+                  <div class="text-xs font-bold text-slate-500">ルームコード</div>
+                  <div id="lobby-big-room-code" class="font-pop text-4xl font-black text-pink-600 tracking-widest">----</div>
+                </div>
+              </div>
+              <p id="lobby-share-url-text" class="text-xs text-slate-400 break-all select-all bg-slate-50 p-2 rounded-xl w-full"></p>
+            </div>
+
+            <!-- Right: 6x5 Submission Matrix -->
+            <div class="lg:col-span-2 bg-white rounded-3xl p-6 shadow-lg border-4 border-pink-300 flex flex-col justify-between">
+              <div>
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <div>
+                    <h2 class="text-2xl font-black text-slate-800">📡 回答の受付状況（6班 × 5問）</h2>
+                    <p class="text-xs text-slate-500 font-bold">各マスが緑色のチェックになれば準備完了！（回答の中身は出題時まで隠されています）</p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button id="toggle-responder-names-btn" class="px-3 py-2 rounded-xl text-xs font-black bg-indigo-100 hover:bg-indigo-200 text-indigo-700 transition">
+                      👁️ 回答者名を表示
+                    </button>
+                    <button id="edit-questions-modal-btn" class="px-3 py-2 rounded-xl text-xs font-black bg-amber-100 hover:bg-amber-200 text-amber-800 transition">
+                      ✏️ お題を編集
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Matrix Table -->
+                <div class="overflow-x-auto">
+                  <table class="w-full border-collapse text-center">
+                    <thead>
+                      <tr class="bg-slate-100 text-slate-700 text-xs sm:text-sm font-black">
+                        <th class="p-3 rounded-tl-2xl border-b-2 border-slate-200">班</th>
+                        <th class="p-3 border-b-2 border-slate-200">第1問</th>
+                        <th class="p-3 border-b-2 border-slate-200">第2問</th>
+                        <th class="p-3 border-b-2 border-slate-200">第3問</th>
+                        <th class="p-3 border-b-2 border-slate-200">第4問</th>
+                        <th class="p-3 rounded-tr-2xl border-b-2 border-slate-200">第5問</th>
+                      </tr>
+                    </thead>
+                    <tbody id="submission-matrix-body" class="divide-y divide-slate-100 font-bold text-sm">
+                      <!-- Populated by JS -->
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Bottom Helper Tools -->
+              <div class="mt-6 pt-4 border-t-2 border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-black text-slate-700">合計回答数:</span>
+                  <span id="total-submissions-badge" class="font-pop font-black text-lg bg-pink-100 text-pink-600 px-3 py-0.5 rounded-full">0 / 30</span>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button id="fill-dummy-data-btn" class="px-4 py-2 rounded-xl text-xs font-black bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                    🧪 テスト用ダミー回答を補充
+                  </button>
+                  <button id="start-round-1-btn" class="px-5 py-2.5 rounded-xl text-sm font-black text-white bg-gradient-to-r from-pink-500 to-amber-500 hover:from-pink-600 hover:to-amber-600 shadow-md transition">
+                    第1問をスタート！ ▶️
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Question Editor Collapsible Box -->
+          <div id="question-editor-panel" class="hidden bg-white rounded-3xl p-6 shadow-lg border-4 border-amber-300 animate-pop-in">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-lg font-black text-slate-800">✏️ 全5問のお題設定（リアルタイム反映）</h3>
+              <button id="close-question-editor-btn" class="text-sm font-bold text-slate-400 hover:text-slate-600">閉じる ✕</button>
+            </div>
+            <div id="question-editor-inputs" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <!-- Populated by JS -->
+            </div>
+            <div class="mt-4 flex justify-end">
+              <button id="save-questions-btn" class="px-6 py-2.5 rounded-xl font-black text-sm text-white bg-emerald-500 hover:bg-emerald-600 shadow transition">
+                お題を保存する 💾
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: QUESTION ROUND PROJECTION SCREEN (Q1 - Q5) -->
+        <section id="host-view-round" class="hidden space-y-5 animate-pop-in">
+          <!-- Question Banner & Timer Control -->
+          <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-xl border-4 border-pink-400 flex flex-col lg:flex-row items-center justify-between gap-4">
+            <div class="text-center lg:text-left flex-1">
+              <div class="inline-flex items-center gap-2 bg-pink-100 text-pink-700 px-3.5 py-1 rounded-full text-sm font-black mb-2">
+                <span id="round-q-badge">第1問</span>
+                <span>・</span>
+                <span id="round-count-badge">6人の回答</span>
+              </div>
+              <h2 id="round-q-title" class="text-2xl sm:text-4xl font-black text-slate-800 leading-tight">
+                好きな食べ物は？
+              </h2>
+            </div>
+
+            <!-- 3-Minute Discussion Timer -->
+            <div class="flex items-center gap-3 bg-amber-50 border-2 border-amber-300 rounded-2xl px-4 py-3 shrink-0">
+              <div class="text-center">
+                <div class="text-[11px] font-black text-amber-700 uppercase">推理タイム</div>
+                <div id="timer-display" class="font-pop text-3xl sm:text-4xl font-black text-slate-800 tabular-nums">
+                  03:00
+                </div>
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <button id="timer-toggle-btn" class="px-3.5 py-1.5 rounded-xl font-black text-xs text-white bg-amber-500 hover:bg-amber-600 shadow-sm transition">
+                  スタート ▶️
+                </button>
+                <button id="timer-reset-btn" class="px-3.5 py-1 rounded-xl font-bold text-xs bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 transition">
+                  リセット
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Responder Name Pool (Who are the 6 people for this round?) -->
+          <div class="bg-white/95 rounded-2xl px-5 py-3.5 shadow-md border-2 border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-sm font-black text-indigo-700 bg-indigo-100 px-3 py-1 rounded-xl">
+                🕵️ この回の回答者（6名）:
+              </span>
+              <div id="round-responder-pool" class="flex flex-wrap gap-2">
+                <!-- Populated by JS -->
+              </div>
+            </div>
+
+            <!-- Round Action Buttons -->
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="reshuffle-round-btn" class="px-3.5 py-2 rounded-xl text-xs font-black bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                🔀 シャッフルし直す
+              </button>
+              <button id="reveal-all-btn" class="px-5 py-2.5 rounded-xl text-sm font-black text-white bg-gradient-to-r from-pink-500 via-rose-500 to-amber-500 hover:from-pink-600 hover:to-amber-600 shadow-lg transform active:scale-95 transition">
+                🎉 全員の正解を一斉オープン！
+              </button>
+            </div>
+          </div>
+
+          <!-- 6 Shuffled Answer Cards Grid -->
+          <div id="round-cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+
+        <!-- TAB 3: FINALE PODIUM SCREEN -->
+        <section id="host-view-finale" class="hidden space-y-6 animate-pop-in">
+          <div class="bg-white rounded-3xl p-6 sm:p-10 shadow-2xl border-4 border-amber-400 text-center relative overflow-hidden">
+            <div class="inline-block bg-amber-100 text-amber-800 text-sm font-black px-4 py-1.5 rounded-full mb-3">
+              🎊 ALL ROUNDS COMPLETED 🎊
+            </div>
+            <h2 class="text-3xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-pink-600 via-amber-500 to-indigo-600 mb-8">
+              最終結果発表！
+            </h2>
+
+            <!-- Podium Top 3 -->
+            <div id="finale-podium" class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end max-w-4xl mx-auto mb-8">
+              <!-- Populated by JS -->
+            </div>
+
+            <!-- 4th - 6th Place List -->
+            <div id="finale-others" class="max-w-2xl mx-auto space-y-2 mb-8">
+              <!-- Populated by JS -->
+            </div>
+
+            <button id="trigger-finale-confetti-btn" class="px-8 py-4 rounded-2xl font-black text-lg text-white bg-gradient-to-r from-pink-500 via-amber-500 to-indigo-500 hover:opacity-95 shadow-xl transform active:scale-95 transition">
+              🎉 紙吹雪でお祝いする！ 🎉
+            </button>
+          </div>
+        </section>
+
+        <!-- PERSISTENT 6-TEAM SCOREBOARD (Always accessible at bottom of Host Screen) -->
+        <section class="bg-white/95 backdrop-blur rounded-3xl p-4 sm:p-5 shadow-lg border-4 border-indigo-300 mt-auto">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm sm:text-base font-black text-slate-800 flex items-center gap-2">
+              <span>🏆 チーム対抗スコアボード</span>
+              <span class="text-xs font-bold text-slate-400 hidden sm:inline">（当たった人数分 ＋1 してください）</span>
+            </h3>
+            <button id="reset-scores-btn" class="text-xs font-bold text-slate-400 hover:text-rose-500 transition">
+              得点をリセット
+            </button>
+          </div>
+          <div id="scoreboard-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Firebase & App Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      onSnapshot,
+      collection,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================
+    // 1. INITIALIZATION & CONSTANTS
+    // =========================================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'guess-who-classroom-party';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+    let app, auth, db;
+    let currentUser = null;
+    let isOfflineDemoMode = false;
+
+    if (firebaseConfig) {
+      app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
+      db = getFirestore(app);
+    } else {
+      isOfflineDemoMode = true;
+    }
+
+    const DEFAULT_QUESTIONS = [
+      "好きな食べ物は？",
+      "語学研修のいちばんの思い出は？",
+      "今年の自分を漢字１文字で表すと？（理由をそえて）",
+      "私はこんな性格です",
+      "私、実は……"
+    ];
+
+    const TEAM_STYLES = [
+      { id: 1, name: "1班", bg: "bg-rose-500", light: "bg-rose-50", border: "border-rose-400", text: "text-rose-700", badge: "bg-rose-100 text-rose-800" },
+      { id: 2, name: "2班", bg: "bg-amber-500", light: "bg-amber-50", border: "border-amber-400", text: "text-amber-700", badge: "bg-amber-100 text-amber-800" },
+      { id: 3, name: "3班", bg: "bg-emerald-500", light: "bg-emerald-50", border: "border-emerald-400", text: "text-emerald-700", badge: "bg-emerald-100 text-emerald-800" },
+      { id: 4, name: "4班", bg: "bg-sky-500", light: "bg-sky-50", border: "border-sky-400", text: "text-sky-700", badge: "bg-sky-100 text-sky-800" },
+      { id: 5, name: "5班", bg: "bg-indigo-500", light: "bg-indigo-50", border: "border-indigo-400", text: "text-indigo-700", badge: "bg-indigo-100 text-indigo-800" },
+      { id: 6, name: "6班", bg: "bg-fuchsia-500", light: "bg-fuchsia-50", border: "border-fuchsia-400", text: "text-fuchsia-700", badge: "bg-fuchsia-100 text-fuchsia-800" }
+    ];
+
+    const CARD_LABELS = ["A", "B", "C", "D", "E", "F"];
+
+    // Global State
+    const state = {
+      mode: "landing", // 'landing' | 'student' | 'host'
+      roomCode: "",
+      questions: [...DEFAULT_QUESTIONS],
+      scores: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 },
+      submissions: {}, // key: `t${team}_q${qNum}` -> { team, qNum, name, answer, updatedAt }
+      hostTab: "lobby", // 'lobby' | 'q1'..'q5' | 'finale'
+      showResponderNamesInLobby: false,
+      shuffleSalt: 0,
+      revealedCards: {}, // key: `q${qNum}_t${team}` -> boolean
+      soundEnabled: true,
+      // Student local selections
+      studentSelectedTeam: 1,
+      studentSelectedQ: 1,
+      studentName: "",
+      // Timer state
+      timerSeconds: 180,
+      timerRunning: false,
+      timerInterval: null,
+      // Unsubscribe listeners
+      unsubRoom: null,
+      unsubSubs: null
+    };
+
+    // =========================================================
+    // 2. SOUND EFFECTS (Tone.js) & CONFETTI
+    // =========================================================
+    let synth = null;
+    function playSound(type) {
+      if (!state.soundEnabled || typeof Tone === "undefined") return;
+      try {
+        if (Tone.context.state !== "running") Tone.start();
+        if (!synth) {
+          synth = new Tone.PolySynth(Tone.Synth).toDestination();
+          synth.volume.value = -8;
+        }
+        const now = Tone.now();
+        if (type === "pop") {
+          synth.triggerAttackRelease("C5", "16n", now);
+        } else if (type === "submit") {
+          synth.triggerAttackRelease(["C5", "E5", "G5"], "8n", now);
+        } else if (type === "flip") {
+          synth.triggerAttackRelease(["E5", "A5"], "16n", now);
+        } else if (type === "revealAll") {
+          synth.triggerAttackRelease(["C5", "E5", "G5", "C6"], "4n", now);
+        } else if (type === "score") {
+          synth.triggerAttackRelease(["G5", "B5"], "16n", now);
+        } else if (type === "timeup") {
+          synth.triggerAttackRelease(["A4", "E4", "A3"], "2n", now);
+        }
+      } catch (e) {
+        // Ignore audio errors if blocked
+      }
+    }
+
+    function launchConfetti(durationMs = 2800) {
+      const canvas = document.getElementById("confetti-canvas");
+      const ctx = canvas.getContext("2d");
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      const colors = ["#ec4899", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#f43f5e"];
+      const pieces = Array.from({ length: 120 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height - canvas.height,
+        w: Math.random() * 10 + 6,
+        h: Math.random() * 6 + 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vx: (Math.random() - 0.5) * 4,
+        vy: Math.random() * 4 + 3,
+        rot: Math.random() * 360,
+        vRot: (Math.random() - 0.5) * 10
+      }));
+
+      const endTime = Date.now() + durationMs;
+      function frame() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach((p) => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vRot;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rot * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        if (Date.now() < endTime) {
+          requestAnimationFrame(frame);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+
+    // =========================================================
+    // 3. UI HELPERS (Toast & Modal)
+    // =========================================================
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      const bgMap = {
+        info: "bg-slate-800 text-white border-slate-600",
+        success: "bg-emerald-600 text-white border-emerald-400",
+        error: "bg-rose-600 text-white border-rose-400",
+        warning: "bg-amber-500 text-white border-amber-300"
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl border-2 font-bold text-sm flex items-center justify-between gap-2 animate-pop-in ${bgMap[type] || bgMap.info}`;
+      el.innerHTML = `<span>${message}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transition = "opacity 0.3s";
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function showConfirm(title, message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById("confirm-modal");
+        document.getElementById("confirm-title").textContent = title;
+        document.getElementById("confirm-message").textContent = message;
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+
+        const cleanup = (result) => {
+          modal.classList.add("hidden");
+          modal.classList.remove("flex");
+          okBtn.removeEventListener("click", onOk);
+          cancelBtn.removeEventListener("click", onCancel);
+          resolve(result);
+        };
+        const okBtn = document.getElementById("confirm-ok-btn");
+        const cancelBtn = document.getElementById("confirm-cancel-btn");
+        const onOk = () => cleanup(true);
+        const onCancel = () => cleanup(false);
+
+        okBtn.addEventListener("click", onOk);
+        cancelBtn.addEventListener("click", onCancel);
+      });
+    }
+
+    // =========================================================
+    // 4. DETERMINISTIC UNICODE HASH (From Conversation Context)
+    // =========================================================
+    function computeUnicodeHash(str, salt = 0) {
+      let sum = 0;
+      for (let i = 0; i < str.length; i++) {
+        const code = str.charCodeAt(i);
+        const posWeight = (i + 1) * (i + 1);
+        sum = (sum + code * posWeight + salt * 31) % 9973;
+      }
+      return sum;
+    }
+
+    // =========================================================
+    // 5. FIRESTORE SYNC & ROOM MANAGEMENT
+    // =========================================================
+    function generateRoomCode() {
+      return String(Math.floor(1000 + Math.random() * 9000));
+    }
+
+    function getShareUrl(roomCode) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("room", roomCode);
+      return url.toString();
+    }
+
+    async function subscribeToRoom(roomCode) {
+      if (state.unsubRoom) state.unsubRoom();
+      if (state.unsubSubs) state.unsubSubs();
+
+      state.roomCode = roomCode;
+
+      if (isOfflineDemoMode || !currentUser) {
+        // Fallback local mode
+        renderAll();
+        return;
+      }
+
+      const roomRef = doc(db, "artifacts", appId, "public", "data", "rooms", roomCode);
+      const subsColRef = collection(db, "artifacts", appId, "public", "data", `room_${roomCode}_submissions`);
+
+      state.unsubRoom = onSnapshot(
+        roomRef,
+        (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            if (Array.isArray(data.questions) && data.questions.length === 5) {
+              state.questions = data.questions;
+            }
+            if (data.scores) {
+              state.scores = { ...state.scores, ...data.scores };
+            }
+          }
+          renderAll();
+        },
+        (err) => {
+          console.error("Room snapshot error:", err);
+        }
+      );
+
+      state.unsubSubs = onSnapshot(
+        subsColRef,
+        (querySnap) => {
+          const newSubs = {};
+          querySnap.forEach((docSnap) => {
+            newSubs[docSnap.id] = docSnap.data();
+          });
+          state.submissions = newSubs;
+          renderAll();
+        },
+        (err) => {
+          console.error("Submissions snapshot error:", err);
+        }
+      );
+    }
+
+    async function createOrInitRoom(roomCode) {
+      if (isOfflineDemoMode || !currentUser) return;
+      const roomRef = doc(db, "artifacts", appId, "public", "data", "rooms", roomCode);
+      const snap = await getDoc(roomRef);
+      if (!snap.exists()) {
+        await setDoc(roomRef, {
+          roomCode,
+          questions: [...DEFAULT_QUESTIONS],
+          scores: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 },
+          createdAt: serverTimestamp()
+        });
+      }
+    }
+
+    async function saveSubmission(team, qNum, name, answer) {
+      const docId = `t${team}_q${qNum}`;
+      const payload = {
+        team: Number(team),
+        qNum: Number(qNum),
+        name: name.trim(),
+        answer: answer.trim(),
+        updatedAt: Date.now()
+      };
+
+      state.submissions[docId] = payload;
+
+      if (!isOfflineDemoMode && currentUser) {
+        const subRef = doc(db, "artifacts", appId, "public", "data", `room_${state.roomCode}_submissions`, docId);
+        await setDoc(subRef, payload);
+      }
+    }
+
+    async function updateTeamScore(teamId, delta) {
+      const nextScore = Math.max(0, (state.scores[teamId] || 0) + delta);
+      state.scores[teamId] = nextScore;
+      renderScoreboard();
+      if (state.hostTab === "finale") renderFinale();
+
+      if (!isOfflineDemoMode && currentUser) {
+        const roomRef = doc(db, "artifacts", appId, "public", "data", "rooms", state.roomCode);
+        await updateDoc(roomRef, {
+          [`scores.${teamId}`]: nextScore
+        });
+      }
+    }
+
+    async function saveQuestionsToRoom(newQuestions) {
+      state.questions = newQuestions;
+      if (!isOfflineDemoMode && currentUser) {
+        const roomRef = doc(db, "artifacts", appId, "public", "data", "rooms", state.roomCode);
+        await updateDoc(roomRef, { questions: newQuestions });
+      }
+      renderAll();
+    }
+
+    // =========================================================
+    // 6. VIEW SWITCHING & RENDERING
+    // =========================================================
+    function switchMainScreen(mode) {
+      state.mode = mode;
+      document.getElementById("loading-screen").classList.add("hidden");
+      document.getElementById("landing-screen").classList.add("hidden");
+      document.getElementById("student-screen").classList.add("hidden");
+      document.getElementById("host-screen").classList.add("hidden");
+
+      if (mode === "landing") {
+        document.getElementById("landing-screen").classList.remove("hidden");
+      } else if (mode === "student") {
+        document.getElementById("student-screen").classList.remove("hidden");
+        initStudentUI();
+      } else if (mode === "host") {
+        document.getElementById("host-screen").classList.remove("hidden");
+        initHostUI();
+      }
+    }
+
+    function renderAll() {
+      if (state.mode === "student") {
+        updateStudentDuplicateWarning();
+        const qIdx = state.studentSelectedQ - 1;
+        document.getElementById("student-q-text").textContent = state.questions[qIdx] || DEFAULT_QUESTIONS[qIdx];
+      } else if (state.mode === "host") {
+        renderLobbyMatrix();
+        renderScoreboard();
+        if (state.hostTab.startsWith("q")) {
+          const qNum = Number(state.hostTab.replace("q", ""));
+          renderRoundProjection(qNum);
+        } else if (state.hostTab === "finale") {
+          renderFinale();
+        }
+      }
+    }
+
+    // =========================================================
+    // 7. STUDENT MODE LOGIC
+    // =========================================================
+    function initStudentUI() {
+      document.getElementById("student-header-room").textContent = state.roomCode;
+      showStudentStep(1);
+
+      // Render Team Buttons
+      const teamGrid = document.getElementById("student-team-grid");
+      teamGrid.innerHTML = TEAM_STYLES.map((t) => {
+        const selected = state.studentSelectedTeam === t.id;
+        return `
+          <button
+            type="button"
+            data-select-team="${t.id}"
+            class="py-3 px-2 rounded-2xl font-black text-base border-2 transition transform active:scale-95 ${
+              selected
+                ? `${t.bg} text-white border-slate-900 shadow-md scale-[1.02]`
+                : `${t.light} ${t.text} ${t.border} hover:opacity-90`
+            }"
+          >
+            ${t.name}
+          </button>
+        `;
+      }).join("");
+
+      teamGrid.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          playSound("pop");
+          state.studentSelectedTeam = Number(btn.dataset.selectTeam);
+          initStudentUI();
+        });
+      });
+
+      // Render Question Number Buttons
+      const qGrid = document.getElementById("student-qnum-grid");
+      qGrid.innerHTML = [1, 2, 3, 4, 5].map((num) => {
+        const selected = state.studentSelectedQ === num;
+        return `
+          <button
+            type="button"
+            data-select-q="${num}"
+            class="py-3 rounded-2xl font-black text-sm sm:text-base border-2 transition transform active:scale-95 ${
+              selected
+                ? "bg-amber-500 text-white border-slate-900 shadow-md scale-[1.03]"
+                : "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
+            }"
+          >
+            第${num}問
+          </button>
+        `;
+      }).join("");
+
+      qGrid.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          playSound("pop");
+          state.studentSelectedQ = Number(btn.dataset.selectQ);
+          initStudentUI();
+        });
+      });
+
+      updateStudentDuplicateWarning();
+    }
+
+    function updateStudentDuplicateWarning() {
+      const key = `t${state.studentSelectedTeam}_q${state.studentSelectedQ}`;
+      const existing = state.submissions[key];
+      const warnBox = document.getElementById("student-duplicate-warning");
+      if (existing && existing.name) {
+        document.getElementById("existing-submitter-name").textContent = existing.name;
+        warnBox.classList.remove("hidden");
+      } else {
+        warnBox.classList.add("hidden");
+      }
+    }
+
+    function showStudentStep(step) {
+      document.getElementById("student-step-1").classList.add("hidden");
+      document.getElementById("student-step-2").classList.add("hidden");
+      document.getElementById("student-step-3").classList.add("hidden");
+      document.getElementById(`student-step-${step}`).classList.remove("hidden");
+    }
+
+    // =========================================================
+    // 8. HOST / PROJECTOR MODE LOGIC
+    // =========================================================
+    function initHostUI() {
+      document.getElementById("host-room-code").textContent = state.roomCode;
+      document.getElementById("lobby-big-room-code").textContent = state.roomCode;
+
+      const shareUrl = getShareUrl(state.roomCode);
+      document.getElementById("lobby-share-url-text").textContent = shareUrl;
+
+      // Render QR Code
+      const qrContainer = document.getElementById("qrcode-container");
+      qrContainer.innerHTML = "";
+      if (typeof QRCode !== "undefined") {
+        new QRCode(qrContainer, {
+          text: shareUrl,
+          width: 150,
+          height: 150,
+          colorDark: "#1e293b",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      }
+
+      switchHostTab(state.hostTab || "lobby");
+      renderAll();
+    }
+
+    function switchHostTab(tabId) {
+      state.hostTab = tabId;
+
+      // Update Tab Buttons Styling
+      document.querySelectorAll(".host-tab-btn").forEach((btn) => {
+        const isTarget = btn.dataset.hostTab === tabId;
+        if (isTarget) {
+          btn.className = "host-tab-btn px-3 sm:px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition bg-white text-pink-600 shadow-sm";
+        } else {
+          btn.className = "host-tab-btn px-3 sm:px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition text-slate-600 hover:bg-white/60";
+        }
+      });
+
+      // Toggle Sections
+      document.getElementById("host-view-lobby").classList.add("hidden");
+      document.getElementById("host-view-round").classList.add("hidden");
+      document.getElementById("host-view-finale").classList.add("hidden");
+
+      if (tabId === "lobby") {
+        document.getElementById("host-view-lobby").classList.remove("hidden");
+        renderLobbyMatrix();
+      } else if (tabId.startsWith("q")) {
+        document.getElementById("host-view-round").classList.remove("hidden");
+        const qNum = Number(tabId.replace("q", ""));
+        renderRoundProjection(qNum);
+      } else if (tabId === "finale") {
+        document.getElementById("host-view-finale").classList.remove("hidden");
+        renderFinale();
+      }
+    }
+
+    function renderLobbyMatrix() {
+      const tbody = document.getElementById("submission-matrix-body");
+      let totalCount = 0;
+
+      tbody.innerHTML = TEAM_STYLES.map((team) => {
+        const cells = [1, 2, 3, 4, 5].map((qNum) => {
+          const sub = state.submissions[`t${team.id}_q${qNum}`];
+          if (sub) {
+            totalCount++;
+            return `
+              <td class="p-2.5">
+                <div class="inline-flex flex-col items-center justify-center bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-xl px-3 py-1.5 min-w-[76px]">
+                  <span class="text-base leading-none">✅</span>
+                  ${
+                    state.showResponderNamesInLobby
+                      ? `<span class="text-xs font-black mt-1 truncate max-w-[85px]">${escapeHtml(sub.name)}</span>`
+                      : `<span class="text-[11px] font-bold text-emerald-700 mt-0.5">受付済</span>`
+                  }
+                </div>
+              </td>
+            `;
+          } else {
+            return `
+              <td class="p-2.5">
+                <div class="inline-flex items-center justify-center bg-slate-50 text-slate-300 border border-dashed border-slate-200 rounded-xl px-3 py-2 min-w-[76px] text-xs font-bold">
+                  未回答
+                </div>
+              </td>
+            `;
+          }
+        }).join("");
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="p-2.5">
+              <span class="inline-block px-3 py-1 rounded-xl text-white font-black text-xs sm:text-sm ${team.bg}">
+                ${team.name}
+              </span>
+            </td>
+            ${cells}
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("total-submissions-badge").textContent = `${totalCount} / 30`;
+    }
+
+    function renderRoundProjection(qNum) {
+      const questionText = state.questions[qNum - 1] || DEFAULT_QUESTIONS[qNum - 1];
+      document.getElementById("round-q-badge").textContent = `第${qNum}問`;
+      document.getElementById("round-q-title").textContent = questionText;
+
+      // Gather submissions for this question (Teams 1..6)
+      const roundSubs = [];
+      for (let t = 1; t <= 6; t++) {
+        const sub = state.submissions[`t${t}_q${qNum}`];
+        if (sub) roundSubs.push(sub);
+      }
+
+      document.getElementById("round-count-badge").textContent = `${roundSubs.length}人の回答`;
+
+      // Display the 6 Responders' Names (Sorted by Team ID so students can easily see who answered)
+      const poolContainer = document.getElementById("round-responder-pool");
+      if (roundSubs.length === 0) {
+        poolContainer.innerHTML = `<span class="text-xs font-bold text-slate-400">まだ回答が届いていません</span>`;
+      } else {
+        const sortedByTeam = [...roundSubs].sort((a, b) => a.team - b.team);
+        poolContainer.innerHTML = sortedByTeam.map((sub) => {
+          const tStyle = TEAM_STYLES[sub.team - 1];
+          return `
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs sm:text-sm font-black border ${tStyle.light} ${tStyle.text} ${tStyle.border}">
+              <span class="w-2 h-2 rounded-full ${tStyle.bg}"></span>
+              ${escapeHtml(sub.name)}（${tStyle.name}）
+            </span>
+          `;
+        }).join("");
+      }
+
+      // Deterministically shuffle answers using Unicode hash of (name + answer) + shuffleSalt
+      const shuffledSubs = [...roundSubs].sort((a, b) => {
+        const hashA = computeUnicodeHash(a.name + a.answer, state.shuffleSalt);
+        const hashB = computeUnicodeHash(b.name + b.answer, state.shuffleSalt);
+        if (hashA !== hashB) return hashA - hashB;
+        return a.team - b.team;
+      });
+
+      const cardsGrid = document.getElementById("round-cards-grid");
+      if (shuffledSubs.length === 0) {
+        cardsGrid.innerHTML = `
+          <div class="col-span-full bg-white/80 rounded-3xl p-12 text-center border-4 border-dashed border-slate-300">
+            <div class="text-4xl mb-3">📭</div>
+            <p class="text-lg font-black text-slate-600">第${qNum}問の回答はまだありません</p>
+            <p class="text-sm text-slate-400 mt-1">生徒が回答を送信すると、ここにシャッフルされて自動表示されます。</p>
+          </div>
+        `;
+        return;
+      }
+
+      cardsGrid.innerHTML = shuffledSubs.map((sub, idx) => {
+        const label = CARD_LABELS[idx] || String(idx + 1);
+        const cardKey = `q${qNum}_t${sub.team}`;
+        const isRevealed = !!state.revealedCards[cardKey];
+        const tStyle = TEAM_STYLES[sub.team - 1];
+
+        return `
+          <div
+            data-card-key="${cardKey}"
+            class="flip-card h-60 sm:h-64 cursor-pointer select-none ${isRevealed ? "flipped" : ""}"
+          >
+            <div class="flip-card-inner">
+              <!-- FRONT: Anonymous Answer -->
+              <div class="flip-card-front bg-white p-6 shadow-xl border-4 border-amber-300 hover:border-pink-400 transition flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="font-pop text-2xl font-black w-10 h-10 rounded-2xl bg-gradient-to-br from-pink-500 to-amber-500 text-white flex items-center justify-center shadow">
+                    ${label}
+                  </span>
+                  <span class="text-xs font-black text-slate-400 bg-slate-100 px-2.5 py-1 rounded-lg">
+                    タップで正解表示 👆
+                  </span>
+                </div>
+                <div class="flex-1 flex items-center justify-center my-2 overflow-y-auto">
+                  <p class="text-xl sm:text-2xl font-black text-slate-800 text-center leading-relaxed break-words">
+                    「${escapeHtml(sub.answer)}」
+                  </p>
+                </div>
+                <div class="text-center text-xs font-bold text-amber-600">
+                  誰の回答でしょう？
+                </div>
+              </div>
+
+              <!-- BACK: Revealed Responder Identity -->
+              <div class="flip-card-back ${tStyle.light} p-6 shadow-xl border-4 ${tStyle.border} flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="font-pop text-xl font-black w-9 h-9 rounded-xl ${tStyle.bg} text-white flex items-center justify-center">
+                    ${label}
+                  </span>
+                  <span class="px-3 py-1 rounded-full text-xs font-black text-white ${tStyle.bg}">
+                    ${tStyle.name}の回答！
+                  </span>
+                </div>
+
+                <div class="text-center my-1">
+                  <div class="text-xs font-black ${tStyle.text} mb-0.5">回答者</div>
+                  <div class="text-2xl sm:text-3xl font-black text-slate-900">
+                    ${escapeHtml(sub.name)}
+                  </div>
+                </div>
+
+                <div class="bg-white/90 rounded-xl p-2.5 border border-slate-200 text-center">
+                  <p class="text-xs sm:text-sm font-bold text-slate-700 line-clamp-2">
+                    「${escapeHtml(sub.answer)}」
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      // Attach individual card flip listeners
+      cardsGrid.querySelectorAll(".flip-card").forEach((cardEl) => {
+        cardEl.addEventListener("click", () => {
+          const key = cardEl.dataset.cardKey;
+          state.revealedCards[key] = !state.revealedCards[key];
+          cardEl.classList.toggle("flipped", state.revealedCards[key]);
+          playSound("flip");
+        });
+      });
+    }
+
+    function renderScoreboard() {
+      const grid = document.getElementById("scoreboard-grid");
+      grid.innerHTML = TEAM_STYLES.map((team) => {
+        const score = state.scores[team.id] || 0;
+        return `
+          <div class="rounded-2xl p-3 border-2 ${team.border} ${team.light} flex flex-col items-center justify-between">
+            <span class="px-3 py-0.5 rounded-full text-xs font-black text-white ${team.bg} mb-1">
+              ${team.name}
+            </span>
+            <div class="font-pop text-3xl font-black text-slate-800 my-1">
+              ${score}<span class="text-xs font-bold text-slate-500 ml-0.5">pt</span>
+            </div>
+            <div class="flex items-center gap-2 w-full">
+              <button
+                type="button"
+                data-score-team="${team.id}"
+                data-score-delta="-1"
+                class="flex-1 py-1 rounded-xl bg-white hover:bg-slate-100 text-slate-600 font-black text-sm border border-slate-200 transition active:scale-95"
+              >
+                -1
+              </button>
+              <button
+                type="button"
+                data-score-team="${team.id}"
+                data-score-delta="1"
+                class="flex-1 py-1 rounded-xl ${team.bg} hover:opacity-90 text-white font-black text-sm shadow-sm transition active:scale-95"
+              >
+                +1
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      grid.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const teamId = Number(btn.dataset.scoreTeam);
+          const delta = Number(btn.dataset.scoreDelta);
+          playSound("score");
+          updateTeamScore(teamId, delta);
+        });
+      });
+    }
+
+    function renderFinale() {
+      const ranked = TEAM_STYLES.map((t) => ({
+        ...t,
+        score: state.scores[t.id] || 0
+      })).sort((a, b) => b.score - a.score);
+
+      // Assign dense/competition ranks
+      ranked.forEach((item, idx) => {
+        if (idx > 0 && item.score === ranked[idx - 1].score) {
+          item.rank = ranked[idx - 1].rank;
+        } else {
+          item.rank = idx + 1;
+        }
+      });
+
+      const podiumOrder = [ranked[1], ranked[0], ranked[2]].filter(Boolean);
+      const podiumEl = document.getElementById("finale-podium");
+
+      podiumEl.innerHTML = podiumOrder.map((team) => {
+        const isFirst = team.rank === 1;
+        const medal = team.rank === 1 ? "🥇" : team.rank === 2 ? "🥈" : team.rank === 3 ? "🥉" : "🎖️";
+        const heightClass = isFirst ? "md:h-64 bg-gradient-to-b from-amber-100 to-amber-200 border-amber-400" : "md:h-52 bg-slate-50 border-slate-300";
+
+        return `
+          <div class="rounded-3xl p-6 border-4 ${heightClass} flex flex-col items-center justify-center shadow-lg ${isFirst ? "order-first md:order-none scale-105" : ""}">
+            <div class="text-4xl sm:text-5xl mb-2">${medal}</div>
+            <div class="text-sm font-black text-slate-500 mb-1">第${team.rank}位</div>
+            <span class="px-4 py-1 rounded-full text-lg font-black text-white ${team.bg} mb-2">
+              ${team.name}
+            </span>
+            <div class="font-pop text-4xl font-black text-slate-900">
+              ${team.score}<span class="text-base font-bold text-slate-600 ml-1">点</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const othersEl = document.getElementById("finale-others");
+      const rest = ranked.slice(3);
+      othersEl.innerHTML = rest.map((team) => `
+        <div class="flex items-center justify-between bg-slate-50 px-5 py-3 rounded-2xl border-2 border-slate-200">
+          <div class="flex items-center gap-3">
+            <span class="font-black text-slate-500">第${team.rank}位</span>
+            <span class="px-3 py-0.5 rounded-full text-sm font-black text-white ${team.bg}">${team.name}</span>
+          </div>
+          <span class="font-pop text-2xl font-black text-slate-800">${team.score} 点</span>
+        </div>
+      `).join("");
+    }
+
+    // =========================================================
+    // 9. TIMER LOGIC (3-Minute Discussion Countdown)
+    // =========================================================
+    function updateTimerDisplay() {
+      const mins = String(Math.floor(state.timerSeconds / 60)).padStart(2, "0");
+      const secs = String(state.timerSeconds % 60).padStart(2, "0");
+      const display = document.getElementById("timer-display");
+      display.textContent = `${mins}:${secs}`;
+
+      if (state.timerSeconds <= 30 && state.timerSeconds > 0) {
+        display.classList.add("text-rose-600");
+        display.classList.remove("text-slate-800");
+      } else {
+        display.classList.remove("text-rose-600");
+        display.classList.add("text-slate-800");
+      }
+    }
+
+    function toggleTimer() {
+      const btn = document.getElementById("timer-toggle-btn");
+      if (state.timerRunning) {
+        clearInterval(state.timerInterval);
+        state.timerRunning = false;
+        btn.textContent = "再開 ▶️";
+      } else {
+        if (state.timerSeconds <= 0) state.timerSeconds = 180;
+        state.timerRunning = true;
+        btn.textContent = "一時停止 ⏸️";
+        state.timerInterval = setInterval(() => {
+          state.timerSeconds--;
+          updateTimerDisplay();
+          if (state.timerSeconds <= 0) {
+            clearInterval(state.timerInterval);
+            state.timerRunning = false;
+            btn.textContent = "スタート ▶️";
+            playSound("timeup");
+            showToast("⏰ 推理タイム終了！答え合わせに移りましょう！", "warning");
+          }
+        }, 1000);
+      }
+    }
+
+    function resetTimer() {
+      clearInterval(state.timerInterval);
+      state.timerRunning = false;
+      state.timerSeconds = 180;
+      document.getElementById("timer-toggle-btn").textContent = "スタート ▶️";
+      updateTimerDisplay();
+    }
+
+    // =========================================================
+    // 10. DUMMY DATA GENERATOR FOR TESTING
+    // =========================================================
+    async function fillDummyData() {
+      const sampleNames = [
+        ["佐藤 翔太", "鈴木 陽菜", "高橋 蓮", "田中 結衣", "伊藤 大翔"],
+        ["渡辺 さくら", "山本 健太", "中村 美咲", "小林 悠斗", "加藤 凛"],
+        ["吉田 颯太", "山田 葵", "佐々木 翼", "山口 紬", "松本 湊"],
+        ["井上 芽依", "木村 樹", "林 詩織", "斎藤 朝陽", "清水 莉子"],
+        ["山崎 律", "森 陽葵", "池田 碧", "橋本 結菜", "阿部 暖"],
+        ["石川 心春", "山下 蒼", "中島 楓", "小川 陸", "前田 杏"]
+      ];
+
+      const sampleAnswers = [
+        [
+          "お母さんが作るちょっと焦げたハンバーグが一番好きです！",
+          "サーモンの寿司なら無限に食べられます。",
+          "ラーメンのスープを最後の一滴まで飲み干す瞬間が最高。",
+          "メロンパンの皮の部分だけ先に食べる派です。",
+          "辛い麻婆豆腐に追い山椒をかけるのがマイブームです！",
+          "実は高級フルーツよりコンビニのチョコモナカジャンボが好き。"
+        ],
+        [
+          "ホストファミリーの犬が大きすぎて最初はビビったけど最終日に懐いてくれたこと！",
+          "スーパーでレジの人に話しかけられて固まったけど笑顔で乗り切ったこと。",
+          "現地のショッピングモールで迷子になって英語で道を聞いたのが一番の思い出。",
+          "バスの時間がルーズすぎてみんなで大爆笑しながら待ったこと。",
+          "現地の高校生と日本のアニメの話でめちゃくちゃ盛り上がった！",
+          "英語で注文したコーヒーが想像の3倍くらいのサイズで出てきたこと。"
+        ],
+        [
+          "『挑』！今年は新しい部活や語学研修にたくさん挑戦した1年だったから。",
+          "『眠』です。とにかく朝起きるのがつらくて毎日睡魔と戦っていました。",
+          "『笑』！クラスの仲間と毎日くだらないことで笑い転げていたから。",
+          "『走』：提出物の締め切り前も、部活も、常に全力疾走していました。",
+          "『食』ですね。文化祭の打ち上げも語学研修も美味しいものばかりでした。",
+          "『楽』！大変なこともあったけど、結果的に全部楽しめたのでこの漢字！"
+        ],
+        [
+          "最初は人見知りだけど、仲良くなると急にうるさくなるタイプです。",
+          "計画を立てるのは好きだけど、だいたい予定通りに進みません。",
+          "基本マイペースで、周りからよく「何考えてるか分からない」と言われます。",
+          "実はめちゃくちゃ負けず嫌いで、トランプでも本気を出します。",
+          "おっちょこちょいで、週に1回は必ず何かを落としそうになります。",
+          "意外と心配性で、テスト前日は教科書を全部カバンに入れないと不安。"
+        ],
+        [
+          "私、実は……未だに暗闇がちょっと怖くて豆電球をつけて寝ています。",
+          "私、実は……小学3年生までサンタクロースを本気で信じていました。",
+          "私、実は……家ではずっと独り言を喋りながら宿題をしています。",
+          "私、実は……辛いものが苦手なのに、カッコつけて中辛を頼みがちです。",
+          "私、実は……朝起きてから家を出るまで12分しかかかりません。",
+          "私、実は……感動系の映画を見るとCMの段階でもう泣きそうになります。"
+        ]
+      ];
+
+      let added = 0;
+      for (let q = 1; q <= 5; q++) {
+        for (let t = 1; t <= 6; t++) {
+          const key = `t${t}_q${q}`;
+          if (!state.submissions[key]) {
+            await saveSubmission(t, q, sampleNames[t - 1][q - 1], sampleAnswers[q - 1][t - 1]);
+            added++;
+          }
+        }
+      }
+      playSound("submit");
+      showToast(`🧪 未回答だった ${added} 件にテスト用ダミー回答を補充しました！`, "success");
+      renderAll();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // =========================================================
+    // 11. EVENT LISTENERS WIRING
+    // =========================================================
+    function bindEvents() {
+      // Landing: Student Join
+      document.getElementById("enter-student-btn").addEventListener("click", async () => {
+        const code = document.getElementById("landing-room-input").value.trim();
+        if (!/^\d{4}$/.test(code)) {
+          showToast("4桁のルームコードを入力してください！", "error");
+          return;
+        }
+        playSound("pop");
+        await subscribeToRoom(code);
+        switchMainScreen("student");
+      });
+
+      // Landing: Create Host Room
+      document.getElementById("create-host-room-btn").addEventListener("click", async () => {
+        playSound("submit");
+        const newCode = generateRoomCode();
+        await createOrInitRoom(newCode);
+        await subscribeToRoom(newCode);
+        switchMainScreen("host");
+        showToast(`新しいルーム（${newCode}）を作成しました！`, "success");
+      });
+
+      // Landing: Resume Host Room
+      document.getElementById("resume-host-room-btn").addEventListener("click", async () => {
+        const code = document.getElementById("resume-room-input").value.trim();
+        if (!/^\d{4}$/.test(code)) {
+          showToast("再開する4桁のルームコードを入力してください", "error");
+          return;
+        }
+        playSound("pop");
+        await createOrInitRoom(code);
+        await subscribeToRoom(code);
+        switchMainScreen("host");
+      });
+
+      // Student: Back to Home
+      document.getElementById("student-back-home-btn").addEventListener("click", () => {
+        switchMainScreen("landing");
+      });
+
+      // Student Step 1 -> Step 2 (Open Question)
+      document.getElementById("open-question-btn").addEventListener("click", () => {
+        const name = document.getElementById("student-name-input").value.trim();
+        if (!name) {
+          showToast("あなたの名前を入力してください！", "error");
+          return;
+        }
+        state.studentName = name;
+        playSound("flip");
+
+        const tStyle = TEAM_STYLES[state.studentSelectedTeam - 1];
+        document.getElementById("student-badge-summary").textContent = `${tStyle.name} ・ 第${state.studentSelectedQ}問 ・ ${name}`;
+        document.getElementById("student-q-label").textContent = `第${state.studentSelectedQ}問のお題`;
+        document.getElementById("student-q-text").textContent = state.questions[state.studentSelectedQ - 1];
+
+        // Pre-fill if already submitted by this student
+        const existing = state.submissions[`t${state.studentSelectedTeam}_q${state.studentSelectedQ}`];
+        const ansInput = document.getElementById("student-answer-input");
+        if (existing && existing.name === name) {
+          ansInput.value = existing.answer;
+        } else {
+          ansInput.value = "";
+        }
+        document.getElementById("student-char-count").textContent = ansInput.value.length;
+
+        showStudentStep(2);
+      });
+
+      // Student Step 2 -> Step 1 (Change Info)
+      document.getElementById("student-change-info-btn").addEventListener("click", () => {
+        showStudentStep(1);
+      });
+
+      // Student Character Counter
+      document.getElementById("student-answer-input").addEventListener("input", (e) => {
+        document.getElementById("student-char-count").textContent = e.target.value.length;
+      });
+
+      // Student Submit Answer
+      document.getElementById("submit-answer-btn").addEventListener("click", async () => {
+        const answer = document.getElementById("student-answer-input").value.trim();
+        if (!answer) {
+          showToast("回答を入力してから送信してください！", "error");
+          return;
+        }
+
+        const btn = document.getElementById("submit-answer-btn");
+        btn.disabled = true;
+        btn.textContent = "送信中...";
+
+        try {
+          await saveSubmission(state.studentSelectedTeam, state.studentSelectedQ, state.studentName, answer);
+          playSound("submit");
+
+          const tStyle = TEAM_STYLES[state.studentSelectedTeam - 1];
+          document.getElementById("submitted-summary-meta").textContent = `${tStyle.name} / 第${state.studentSelectedQ}問 / ${state.studentName}`;
+          document.getElementById("submitted-summary-q").textContent = `お題：${state.questions[state.studentSelectedQ - 1]}`;
+          document.getElementById("submitted-summary-a").textContent = answer;
+
+          showStudentStep(3);
+        } catch (err) {
+          console.error(err);
+          showToast("送信に失敗しました。もう一度お試しください。", "error");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "回答を送信する！ 📨";
+        }
+      });
+
+      // Student Step 3 -> Step 2 (Edit Submitted)
+      document.getElementById("edit-submitted-btn").addEventListener("click", () => {
+        showStudentStep(2);
+      });
+
+      // Host Navigation Tabs
+      document.querySelectorAll(".host-tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          playSound("pop");
+          const tab = btn.dataset.hostTab;
+          switchHostTab(tab);
+          if (tab === "finale") {
+            playSound("revealAll");
+            launchConfetti(3500);
+          }
+        });
+      });
+
+      // Host: Home Button
+      document.getElementById("host-home-btn").addEventListener("click", () => {
+        switchMainScreen("landing");
+      });
+
+      // Host: Copy URL (Using document.execCommand for iframe compatibility)
+      document.getElementById("copy-room-url-btn").addEventListener("click", () => {
+        const url = getShareUrl(state.roomCode);
+        const tempInput = document.createElement("input");
+        tempInput.value = url;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand("copy");
+        document.body.removeChild(tempInput);
+        playSound("pop");
+        showToast("生徒参加用URLをコピーしました！ 📋", "success");
+      });
+
+      // Host: Toggle Responder Names in Lobby
+      document.getElementById("toggle-responder-names-btn").addEventListener("click", (e) => {
+        state.showResponderNamesInLobby = !state.showResponderNamesInLobby;
+        e.target.textContent = state.showResponderNamesInLobby ? "🙈 回答者名を隠す" : "👁️ 回答者名を表示";
+        renderLobbyMatrix();
+      });
+
+      // Host: Question Editor Toggle
+      document.getElementById("edit-questions-modal-btn").addEventListener("click", () => {
+        const panel = document.getElementById("question-editor-panel");
+        panel.classList.toggle("hidden");
+        const container = document.getElementById("question-editor-inputs");
+        container.innerHTML = state.questions.map((q, idx) => `
+          <div>
+            <label class="block text-xs font-black text-slate-600 mb-1">第${idx + 1}問のお題</label>
+            <input
+              type="text"
+              data-edit-q-idx="${idx}"
+              value="${escapeHtml(q)}"
+              class="w-full px-3.5 py-2 rounded-xl border-2 border-slate-200 focus:border-amber-500 focus:outline-none text-sm font-bold"
+            />
+          </div>
+        `).join("");
+      });
+
+      document.getElementById("close-question-editor-btn").addEventListener("click", () => {
+        document.getElementById("question-editor-panel").classList.add("hidden");
+      });
+
+      document.getElementById("save-questions-btn").addEventListener("click", async () => {
+        const inputs = document.querySelectorAll("[data-edit-q-idx]");
+        const updated = [...state.questions];
+        inputs.forEach((inp) => {
+          const idx = Number(inp.dataset.editQIdx);
+          if (inp.value.trim()) updated[idx] = inp.value.trim();
+        });
+        await saveQuestionsToRoom(updated);
+        document.getElementById("question-editor-panel").classList.add("hidden");
+        playSound("submit");
+        showToast("お題を更新しました！", "success");
+      });
+
+      // Host: Fill Dummy Data
+      document.getElementById("fill-dummy-data-btn").addEventListener("click", fillDummyData);
+
+      // Host: Start Round 1
+      document.getElementById("start-round-1-btn").addEventListener("click", () => {
+        playSound("pop");
+        switchHostTab("q1");
+      });
+
+      // Host: Reshuffle Current Round
+      document.getElementById("reshuffle-round-btn").addEventListener("click", () => {
+        state.shuffleSalt += 1;
+        playSound("flip");
+        const qNum = Number(state.hostTab.replace("q", ""));
+        renderRoundProjection(qNum);
+      });
+
+      // Host: Reveal All Cards in Current Round
+      document.getElementById("reveal-all-btn").addEventListener("click", () => {
+        const qNum = Number(state.hostTab.replace("q", ""));
+        for (let t = 1; t <= 6; t++) {
+          state.revealedCards[`q${qNum}_t${t}`] = true;
+        }
+        playSound("revealAll");
+        launchConfetti(2000);
+        renderRoundProjection(qNum);
+      });
+
+      // Host: Timer Controls
+      document.getElementById("timer-toggle-btn").addEventListener("click", toggleTimer);
+      document.getElementById("timer-reset-btn").addEventListener("click", resetTimer);
+
+      // Host: Reset Scores
+      document.getElementById("reset-scores-btn").addEventListener("click", async () => {
+        const ok = await showConfirm("得点のリセット", "全チームの得点を 0点 に戻しますか？");
+        if (!ok) return;
+        for (let t = 1; t <= 6; t++) {
+          state.scores[t] = 0;
+        }
+        renderScoreboard();
+        if (state.hostTab === "finale") renderFinale();
+        if (!isOfflineDemoMode && currentUser) {
+          const roomRef = doc(db, "artifacts", appId, "public", "data", "rooms", state.roomCode);
+          await updateDoc(roomRef, {
+            scores: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }
+          });
+        }
+        showToast("全チームの得点をリセットしました", "info");
+      });
+
+      // Host: Finale Confetti
+      document.getElementById("trigger-finale-confetti-btn").addEventListener("click", () => {
+        playSound("revealAll");
+        launchConfetti(3500);
+      });
+
+      // Sound Toggle
+      document.getElementById("sound-toggle-btn").addEventListener("click", (e) => {
+        state.soundEnabled = !state.soundEnabled;
+        e.target.textContent = state.soundEnabled ? "🔊" : "🔇";
+        showToast(state.soundEnabled ? "効果音 ON" : "効果音 OFF", "info");
+      });
+    }
+
+    // =========================================================
+    // 12. BOOTSTRAP AUTHENTICATION & URL PARAMETER CHECK
+    // =========================================================
+    async function bootstrap() {
+      bindEvents();
+
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get("room");
+
+      if (!isOfflineDemoMode && auth) {
+        try {
+          if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+          currentUser = auth.currentUser;
+        } catch (err) {
+          console.error("Auth error, falling back to local mode:", err);
+          isOfflineDemoMode = true;
+        }
+      }
+
+      if (roomParam && /^\d{4}$/.test(roomParam)) {
+        document.getElementById("landing-room-input").value = roomParam;
+        await subscribeToRoom(roomParam);
+        switchMainScreen("student");
+      } else {
+        switchMainScreen("landing");
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", bootstrap);
+  </script>
+</body>
+</html>
